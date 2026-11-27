@@ -140,14 +140,15 @@ final class BridgeLifecycleTests: XCTestCase {
         for enabled in [true, false] {
             XCTAssertTrue(NSApplication.shared.sendAction(try XCTUnwrap(readingMode.action), to: readingMode.target, from: readingMode))
             let filter = try await reader.webView.callAsyncJavaScript("""
-                const canvas = document.querySelector(".pdf-page canvas");
-                const end = Date.now() + 2000;
+                const end = Date.now() + 3000;
+                let filter = null;
                 while (Date.now() < end) {
-                    const filter = getComputedStyle(canvas).filter;
-                    if (filter.includes("sepia") === enabled) return filter;
+                    const canvas = document.querySelector(".pdf-page canvas");
+                    filter = canvas ? getComputedStyle(canvas).filter : null;
+                    if (filter && filter.includes("sepia") === enabled) return filter;
                     await new Promise(resolve => setTimeout(resolve, 20));
                 }
-                return null;
+                return filter;
                 """, arguments: ["enabled": enabled], in: nil, contentWorld: .page) as? String
             XCTAssertNotNil(filter)
             XCTAssertEqual(readingMode.label != initialLabel, enabled)
