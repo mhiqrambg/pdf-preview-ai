@@ -53,6 +53,11 @@ it("estimates draft and attachment tokens beside the model, with a percentage on
   saveFetchedModels(settings.baseUrl, [settings.model], localStorage, { [settings.model]: 10_000 });
   sidebar.refreshModel();
   expect(meter?.textContent).toContain("/ 10k (10%)");
+  saveFetchedModels(settings.baseUrl, [settings.model], localStorage, { [settings.model]: 1_000_000 });
+  sidebar.refreshModel();
+  expect(meter?.textContent).toContain("/ 1M (0%)");
+  saveFetchedModels(settings.baseUrl, [settings.model], localStorage, { [settings.model]: 10_000 });
+  sidebar.refreshModel();
 
   document.querySelector<HTMLButtonElement>("#use-current-pdf")!.click();
   await waitFor(() => meter?.textContent?.includes("/ 10k (30%)") === true);
