@@ -1,0 +1,57 @@
+name: Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Build unsigned universal app
+        run: |
+          xcodebuild -project standalone/pdf-preview-ai.xcodeproj \
+            -scheme pdf-preview-ai \
+            -configuration Release \
+            -derivedDataPath .build/derived \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Zip app
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            ".build/derived/Build/Products/Release/PDF Preview.app" \
+            PDF-Preview-ai.zip
+
+      - name: Verify both architectures
+        run: |
+          archs=$(lipo -archs ".build/derived/Build/Products/Release/PDF Preview.app/Contents/MacOS/PDF Preview")
+          echo "$archs"
+          grep -q arm64 <<<"$archs"
+          grep -q x86_64 <<<"$archs"
+
+      - name: Upload the zip as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PDF-Preview-ai
+          path: PDF-Preview-ai.zip
+
+      # A release asset is the only download a visitor can take without signing in.
+      - name: Publish a preview download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="preview-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" PDF-Preview-ai.zip \
+            --prerelease \
+            --title "Preview build ${GITHUB_RUN_NUMBER}" \
+            --notes "Built from ${GITHUB_SHA}. Unsigned: open it once from Finder → Open, or run \`xattr -cr \"/Applications/PDF Preview.app\"\`."

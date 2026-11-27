@@ -141,6 +141,12 @@ deletes the GitHub release and tag.
 Publication is blocked until the Icons8 empty-state illustration's redistribution
 permission is resolved; see `standalone/Notices/RESOURCE-NOTES.md`.
 
+To build without tagging, run **Actions → Build → Run workflow**. It builds the
+same universal Release app, keeps the zip as a workflow artifact, and publishes
+it as a `preview-<run>` prerelease so anyone can download it from Releases. The
+binary carries both `arm64` and `x86_64`, so it runs on Apple Silicon and Intel
+Macs on macOS 15 or later; the workflow fails if either slice is missing.
+
 The Homebrew cask in `standalone/distribution/pdf-preview-ai.rb` is a template,
 not yet ready to install. After publishing the release, replace its placeholder
 checksum with the SHA-256 of the published zip and publish the cask in your tap.
