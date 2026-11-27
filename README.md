@@ -16,7 +16,7 @@
 
 ## Installation
 
-Download the latest `PDF-Preview-ai.zip` from the [Releases](NEW-REPO-URL/releases) page and move `PDF Preview.app` to Applications, or [install with Homebrew](#releasing).
+Download `PDF-Preview-ai.dmg` (or `PDF-Preview-ai.zip`) from the [Releases](https://github.com/mhiqrambg/pdf-preview-ai/releases) page, open the disk image, drag **PDF Preview** to Applications, or [install with Homebrew](#releasing).
 
 ## Features
 
@@ -128,22 +128,22 @@ docs/                          Design, provenance, and app icon
 ## Releasing
 
 Releases are built by **GitHub Actions**. There is no signing, notarization, or
-auto-update service: the archive is an unsigned `.app` zip attached to a GitHub
-release, and Homebrew installs it with a cask.
+auto-update service: the assets are an unsigned `.app` zip and a `.dmg` attached to a
+GitHub release, and Homebrew installs the zip with a cask.
 
 To prepare a release, update both `MARKETING_VERSION` and
 `CURRENT_PROJECT_VERSION` in `standalone/Version.xcconfig` and add the matching
 `CHANGELOG.md` entry. Then tag and push with `standalone/scripts/release.sh` —
-the `release.yml` workflow builds the standalone project, zips it, and attaches
-it to the tag's GitHub release. To undo, `standalone/scripts/rollback-release.sh <version>`
+the `release.yml` workflow builds the standalone project, produces the zip and the
+disk image, and attaches both to the tag's GitHub release. To undo, `standalone/scripts/rollback-release.sh <version>`
 deletes the GitHub release and tag.
 
 Publication is blocked until the Icons8 empty-state illustration's redistribution
 permission is resolved; see `standalone/Notices/RESOURCE-NOTES.md`.
 
 To build without tagging, run **Actions → Build → Run workflow**. It builds the
-same universal Release app, keeps the zip as a workflow artifact, and publishes
-it as a `preview-<run>` prerelease so anyone can download it from Releases. The
+same universal Release app, keeps the zip and the disk image as workflow artifacts,
+and publishes both as a `preview-<run>` prerelease so anyone can download it from Releases. The
 binary carries both `arm64` and `x86_64`, so it runs on Apple Silicon and Intel
 Macs on macOS 15 or later; the workflow fails if either slice is missing.
 

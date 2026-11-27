@@ -5,7 +5,7 @@ source "$(dirname "$0")/release.sh"
 read_version
 mkdir -p "$1"
 OUTPUT="$(cd "$1" && pwd)"
-[[ ! -e "$OUTPUT/PDF-Preview-ai.zip" && ! -e "$OUTPUT/PDF-Preview-ai.zip.sha256" ]] ||
+[[ ! -e "$OUTPUT/PDF-Preview-ai.zip" && ! -e "$OUTPUT/PDF-Preview-ai.zip.sha256" && ! -e "$OUTPUT/PDF-Preview-ai.dmg" ]] ||
     die "Output already exists; choose a fresh directory"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/pdf-preview archive.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -70,5 +70,7 @@ digest=hashlib.sha256(p.read_bytes()).hexdigest()
 p.with_suffix(".zip.sha256").write_text(digest+"  PDF-Preview-ai.zip\n")
 print("SHA-256: "+digest)
 PY
-mv "$WORK/PDF-Preview-ai.zip" "$WORK/PDF-Preview-ai.zip.sha256" "$OUTPUT/"
+bash "$ROOT/scripts/make-dmg.sh" "$APP" "$WORK/PDF-Preview-ai.dmg"
+mv "$WORK/PDF-Preview-ai.zip" "$WORK/PDF-Preview-ai.zip.sha256" "$WORK/PDF-Preview-ai.dmg" "$OUTPUT/"
 echo "Archive: $OUTPUT/PDF-Preview-ai.zip"
+echo "Disk image: $OUTPUT/PDF-Preview-ai.dmg"

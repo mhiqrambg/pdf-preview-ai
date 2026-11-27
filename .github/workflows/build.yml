@@ -32,6 +32,9 @@ jobs:
             ".build/derived/Build/Products/Release/PDF Preview.app" \
             PDF-Preview-ai.zip
 
+      - name: Build the disk image
+        run: bash standalone/scripts/make-dmg.sh ".build/derived/Build/Products/Release/PDF Preview.app" PDF-Preview-ai.dmg
+
       - name: Verify both architectures
         run: |
           archs=$(lipo -archs ".build/derived/Build/Products/Release/PDF Preview.app/Contents/MacOS/PDF Preview")
@@ -39,11 +42,13 @@ jobs:
           grep -q arm64 <<<"$archs"
           grep -q x86_64 <<<"$archs"
 
-      - name: Upload the zip as a workflow artifact
+      - name: Upload the downloads as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
           name: PDF-Preview-ai
-          path: PDF-Preview-ai.zip
+          path: |
+            PDF-Preview-ai.zip
+            PDF-Preview-ai.dmg
 
       # A release asset is the only download a visitor can take without signing in.
       - name: Publish a preview download
@@ -51,7 +56,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="preview-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" PDF-Preview-ai.zip \
+          gh release create "$tag" PDF-Preview-ai.zip PDF-Preview-ai.dmg \
             --prerelease \
             --title "Preview build ${GITHUB_RUN_NUMBER}" \
             --notes "Built from ${GITHUB_SHA}. Unsigned: open it once from Finder → Open, or run \`xattr -cr \"/Applications/PDF Preview.app\"\`."

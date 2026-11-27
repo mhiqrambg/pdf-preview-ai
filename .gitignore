@@ -17,6 +17,7 @@ Secrets.xcconfig
 
 # Release archives and checksums from archive.sh or CI
 /PDF-Preview-ai.zip
+/PDF-Preview-ai.dmg
 /PDF-Preview-ai.zip.sha256
 dist/
 

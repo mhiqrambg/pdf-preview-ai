@@ -32,6 +32,12 @@ jobs:
             .build/derived/Build/Products/Release/PDF\ Preview.app \
             PDF-Preview-ai.zip
 
+      - name: Build the disk image
+        run: |
+          bash standalone/scripts/make-dmg.sh \
+            ".build/derived/Build/Products/Release/PDF Preview.app" \
+            PDF-Preview-ai.dmg
+
       # The cask pins this exact asset by digest; print it so a release can fill
       # in `sha256` in standalone/distribution/pdf-preview-ai.rb from the built zip.
       - name: Print asset checksum
@@ -47,4 +53,4 @@ jobs:
             gh release create "${GITHUB_REF_NAME}" \
               --title "${GITHUB_REF_NAME}" \
               --generate-notes
-          gh release upload "${GITHUB_REF_NAME}" PDF-Preview-ai.zip --clobber
+          gh release upload "${GITHUB_REF_NAME}" PDF-Preview-ai.zip PDF-Preview-ai.dmg --clobber

@@ -104,7 +104,7 @@ run_case() {
     export PACKAGING_SCRIPT="$script"
     export FIXTURE="$WORK/case $passed"
     cp -R "$WORK/template" "$FIXTURE"
-    cp "$ROOT/scripts/"{archive,release,rollback-release}.sh "$FIXTURE/scripts/"
+    cp "$ROOT/scripts/"{archive,release,rollback-release,make-dmg}.sh "$FIXTURE/scripts/"
     : > "$MUTATIONS"
     if [[ "$mode" == rewrite-* ]]; then
         export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$FIXTURE/global.config"

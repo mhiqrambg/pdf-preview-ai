@@ -71,15 +71,17 @@ bash standalone/scripts/archive.sh "$TMPDIR/pdf-preview-package"
 cd "$TMPDIR/pdf-preview-package"
 shasum -a 256 -c PDF-Preview-ai.zip.sha256
 unzip -l PDF-Preview-ai.zip
+hdiutil attach PDF-Preview-ai.dmg
 ```
 
 The script archives only `standalone/pdf-preview-ai.xcodeproj` in a fresh temporary
 build directory, with both arm64 and x86_64 and signing disabled. It validates
 the actual executable, Release identifier `dev.mibp.pdfpreviewai`, version/build,
 minimum OS, prepared resource hashes, and complete bundled viewer/notices before
-creating `PDF-Preview-ai.zip`. Its only zip root is `PDF Preview.app/`. It prints
-the actual SHA-256 and writes `PDF-Preview-ai.zip.sha256`. Existing output files
-are rejected rather than reused. The helper does not require a clean checkout;
+creating `PDF-Preview-ai.zip` and `PDF-Preview-ai.dmg` (the app plus an
+`Applications` link). The zip's only root is `PDF Preview.app/`. It prints the
+actual SHA-256 and writes `PDF-Preview-ai.zip.sha256`. Existing output files are
+rejected rather than reused. The helper does not require a clean checkout;
 publication does.
 
 ## Publication templates, not an active distribution
