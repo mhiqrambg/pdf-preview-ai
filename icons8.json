@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "icons": {
+    "pack": "ios7",
+    "sizes": [14, 20, 28],
+    "color": "currentColor",
+    "items": {
+      "pdf": { "id": "299", "commonName": "pdf" },
+      "visible": { "id": "986", "commonName": "visible" },
+      "invisible": { "id": "988", "commonName": "invisible" },
+      "trash": { "id": "1942", "commonName": "trash" }
+    }
+  },
+  "illustrations": {
+    "style": "concept",
+    "target_ratio": 1.1,
+    "slots": {
+      "emptyDocument": {
+        "id": "69655502d2feb000013716ca",
+        "heading": "Blue document organizer for business files",
+        "file": "scripts/pdf-viewer-bundle/src/assets/empty-document.png",
+        "width": 456,
+        "height": 416,
+        "free_distribution": false
+      }
+    }
+  },
+  "tokens": {
+    "iconColor": "--text",
+    "accent": "--accent",
+    "radius": "--radius-md"
+  }
+}

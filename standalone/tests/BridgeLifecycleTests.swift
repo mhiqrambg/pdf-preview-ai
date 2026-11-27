@@ -1,0 +1,555 @@
+import XCTest
+import WebKit
+import AppKit
+import PDFKit
+import CoreText
+@testable import HostPolicy
+
+final class BridgeLifecycleTests: XCTestCase {
+    @MainActor func testCloseTwiceAndLateMessages() {
+        let bridge = ViewerBridge()
+        var opens = 0
+        bridge.chooseFile = { opens += 1 }
+        bridge.handle("chooseFile", body: [:], url: URL(string: "pdf-preview://app/"), mainFrame: true)
+        XCTAssertEqual(opens, 1)
+        bridge.close()
+        bridge.close()
+        bridge.handle("chooseFile", body: [:], url: URL(string: "pdf-preview://app/"), mainFrame: true)
+        XCTAssertEqual(opens, 1)
+        XCTAssertTrue(bridge.streams.isEmpty)
+    }
+
+    @MainActor func testUntrustedAndUnsupportedMessages() {
+        let bridge = ViewerBridge()
+        var opens = 0
+        bridge.chooseFile = { opens += 1 }
+        for (url, main) in [("https://evil/", true), ("pdf-preview://app/", false)] {
+            bridge.handle("chooseFile", body: [:], url: URL(string: url), mainFrame: main)
+        }
+        bridge.handle("unknown", body: [:], url: URL(string: "pdf-preview://app/"), mainFrame: true)
+        bridge.handle("chooseFile", body: "bad", url: URL(string: "pdf-preview://app/"), mainFrame: true)
+        XCTAssertEqual(opens, 0)
+    }
+
+    func testStrictState() {
+        for bad: [String: Any] in [
+            ["pageNumber": true, "pageCount": 1, "zoom": 1],
+            ["pageNumber": 2, "pageCount": 1, "zoom": 1],
+            ["pageNumber": 1, "pageCount": -1, "zoom": 1],
+            ["pageNumber": 1, "pageCount": 0, "zoom": Double.infinity],
+            ["pageNumber": 1.5, "pageCount": 2, "zoom": 1],
+        ] { XCTAssertNil(BridgeInput.state(bad)) }
+        XCTAssertNotNil(BridgeInput.state(["pageNumber": 1, "pageCount": 0, "zoom": 1]))
+    }
+
+    func testHeadersAndRawRequest() {
+        for headers: [String: Any] in [
+            ["Bad Header": "x"], ["X": "a\r\nb"], ["X": "a\0b"], ["X": "\u{0085}"],
+            ["X": 2], ["X": "a", "x": "b"], ["Host": "evil"],
+            ["content-length": "1"], ["Connection": "close"], ["TE": "trailers"],
+        ] { XCTAssertNil(BridgeInput.headers(headers)) }
+        XCTAssertNotNil(BridgeInput.headers(["Authorization": "Bearer x", "Content-Type": "application/json"]))
+        XCTAssertNil(BridgeInput.request(["url": "http://localhost/", "method": "POST", "headers": [:], "body": 1]))
+    }
+
+    @MainActor func testUnknownDocumentAndDistinctIdentity() {
+        let hub = DocumentHub()
+        XCTAssertNil(hub.text(for: "/etc/passwd").text)
+        let a = DocumentHub.Document(url: URL(fileURLWithPath: "/a/same.pdf"), data: Data(), pdf: PDFDocument())
+        let b = DocumentHub.Document(url: URL(fileURLWithPath: "/b/same.pdf"), data: Data(), pdf: PDFDocument())
+        XCTAssertNotEqual(a.id, b.id)
+        XCTAssertEqual(a.url.lastPathComponent, b.url.lastPathComponent)
+    }
+
+    @MainActor func testDuplicateRequestAndCancellation() {
+        let bridge = ViewerBridge()
+        let body: [String: Any] = ["type": "start", "id": "same", "url": "http://127.0.0.1:1/", "method": "GET", "headers": [:]]
+        bridge.handle("aiTransport", body: body, url: URL(string: "pdf-preview://app/"), mainFrame: true)
+        let first = bridge.streams["same"]
+        bridge.handle("aiTransport", body: body, url: URL(string: "pdf-preview://app/"), mainFrame: true)
+        XCTAssertTrue(first === bridge.streams["same"])
+        bridge.handle("aiTransport", body: ["type": "cancel", "id": "same"], url: URL(string: "pdf-preview://app/"), mainFrame: true)
+        XCTAssertTrue(bridge.streams.isEmpty)
+        bridge.close()
+    }
+
+    @MainActor func testCancelledStreamSuppressesDelegateCallbacks() {
+        var events = 0
+        let stream = HTTPStream(id: "cancelled") { _, _ in events += 1 }
+        stream.cancel()
+        let session = URLSession(configuration: .ephemeral)
+        let task = session.dataTask(with: URL(string: "http://localhost/")!)
+        stream.urlSession(session, dataTask: task, didReceive: Data("late".utf8))
+        stream.urlSession(session, task: task, didCompleteWithError: nil)
+        XCTAssertEqual(events, 0)
+        session.invalidateAndCancel()
+    }
+
+    @MainActor func testHiddenViewerAndTwoDocumentSharing() async throws {
+        _ = NSApplication.shared
+        let preference = Language.preference
+        let savedPreference = UserDefaults.standard.object(forKey: "nativeLanguage")
+        defer {
+            Language.preference = preference
+            if let savedPreference { UserDefaults.standard.set(savedPreference, forKey: "nativeLanguage") }
+            else { UserDefaults.standard.removeObject(forKey: "nativeLanguage") }
+        }
+        let hub = DocumentHub()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Viewer")
+        let fixture = try makePDF("hello native context")
+        let first = DocumentHub.Document(url: URL(fileURLWithPath: "/first/same.pdf"), data: fixture, pdf: try XCTUnwrap(PDFDocument(data: fixture)))
+        let second = DocumentHub.Document(url: URL(fileURLWithPath: "/second/same.pdf"), data: fixture, pdf: try XCTUnwrap(PDFDocument(data: fixture)))
+        let reader = hub.newWindow(document: first, show: false, viewerRoot: root, dataStore: .nonPersistent())
+        let other = hub.newWindow(document: second, show: false, viewerRoot: root, dataStore: .nonPersistent())
+        defer { reader.closeResources(); reader.window?.close(); other.closeResources(); other.window?.close() }
+        let ready = expectation(description: "PDF.js loaded PDF in hidden native window")
+        var fulfilled = false
+        let updateToolbar = reader.bridge.stateChanged
+        var lastPage = 1
+        var lastZoom = 1.0
+        reader.bridge.stateChanged = { state in
+            updateToolbar?(state)
+            lastPage = state.page
+            lastZoom = state.zoom
+            if state.count == 2 && !fulfilled { fulfilled = true; ready.fulfill() }
+        }
+        await fulfillment(of: [ready], timeout: 30)
+        XCTAssertFalse(try XCTUnwrap(reader.window).isVisible)
+        XCTAssertFalse(try XCTUnwrap(other.window).isVisible)
+        XCTAssertEqual(hub.list(current: first.id).count, 2)
+        XCTAssertEqual(hub.list(current: first.id).filter { $0["current"] as? Bool == true }.count, 1)
+        XCTAssertEqual(hub.text(for: second.id).pages, 2)
+        XCTAssertTrue(try XCTUnwrap(hub.text(for: second.id).text).contains("hello native context"))
+        let moved = expectation(description: "native action updates PDF page and toolbar")
+        let loadedState = reader.bridge.stateChanged
+        var movedOnce = false
+        reader.bridge.stateChanged = { state in
+            loadedState?(state)
+            if state.page == 2 && !movedOnce { movedOnce = true; moved.fulfill() }
+        }
+        reader.bridge.call("nextPage")
+        await fulfillment(of: [moved], timeout: 10)
+        XCTAssertEqual(lastPage, 2)
+        let pageItem = reader.window?.toolbar?.items.first { $0.itemIdentifier.rawValue == "page" }
+        XCTAssertEqual(((pageItem?.view as? NSStackView)?.views.first as? NSTextField)?.integerValue, 2)
+        let toolbar = try XCTUnwrap(reader.window?.toolbar)
+        XCTAssertEqual(Array(toolbar.items.prefix(2).map(\.itemIdentifier.rawValue)), ["open", "readingMode"])
+        let readingMode = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "readingMode" })
+        let initialLabel = readingMode.label
+        for enabled in [true, false] {
+            XCTAssertTrue(NSApplication.shared.sendAction(try XCTUnwrap(readingMode.action), to: readingMode.target, from: readingMode))
+            let filter = try await reader.webView.callAsyncJavaScript("""
+                const canvas = document.querySelector(".pdf-page canvas");
+                const end = Date.now() + 2000;
+                while (Date.now() < end) {
+                    const filter = getComputedStyle(canvas).filter;
+                    if (filter.includes("sepia") === enabled) return filter;
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                }
+                return null;
+                """, arguments: ["enabled": enabled], in: nil, contentWorld: .page) as? String
+            XCTAssertNotNil(filter)
+            XCTAssertEqual(readingMode.label != initialLabel, enabled)
+        }
+        XCTAssertEqual(toolbar.items.last?.itemIdentifier.rawValue, "toggleSidebar")
+        XCTAssertNotNil(toolbar.items.last?.image)
+        let arrows = toolbar.items.filter { ["findPrevious", "findNext"].contains($0.itemIdentifier.rawValue) }
+        XCTAssertEqual(arrows.count, 2)
+        XCTAssertTrue(arrows.allSatisfy { !$0.isEnabled })
+        let search = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "find" }?.view as? NSSearchField)
+        search.stringValue = "hello"
+        reader.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: search))
+        for _ in 0..<100 where !arrows.allSatisfy(\.isEnabled) {
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        XCTAssertTrue(arrows.allSatisfy(\.isEnabled))
+        let next = try XCTUnwrap(arrows.first { $0.itemIdentifier.rawValue == "findNext" })
+        let pageBeforeFindNext = lastPage
+        XCTAssertTrue(NSApplication.shared.sendAction(try XCTUnwrap(next.action), to: next.target, from: next))
+        for _ in 0..<100 where lastPage == pageBeforeFindNext {
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        XCTAssertNotEqual(lastPage, pageBeforeFindNext)
+        reader.clearFind()
+        XCTAssertTrue(arrows.allSatisfy { !$0.isEnabled })
+        let zoomed = expectation(description: "native zoom action changes viewer scale")
+        let pageState = reader.bridge.stateChanged
+        var zoomedOnce = false
+        reader.bridge.stateChanged = { state in
+            pageState?(state)
+            if state.zoom > 1 && !zoomedOnce { zoomedOnce = true; zoomed.fulfill() }
+        }
+        reader.bridge.call("zoomIn")
+        await fulfillment(of: [zoomed], timeout: 10)
+        XCTAssertGreaterThan(lastZoom, 1)
+        let actions = ["nextPage", "previousPage", "zoomIn", "zoomOut", "actualSize", "fitToWidth",
+                       "findNext", "findPrevious", "clearFind", "toggleSidebar", "openSettings", "startImageSelection"]
+        for action in actions {
+            _ = try await reader.webView.callAsyncJavaScript("window.pdfPreview[method]();", arguments: ["method": action],
+                in: nil, contentWorld: .page)
+        }
+        let dialogs = try await reader.webView.callAsyncJavaScript("return document.querySelectorAll('dialog[open]').length;", in: nil, contentWorld: .page)
+        XCTAssertGreaterThan((dialogs as? Int) ?? 0, 0)
+        _ = try await reader.webView.callAsyncJavaScript("""
+            const receive = window.pdfPreview.receiveDocumentText;
+            window.pdfPreview.receiveDocumentText = (...args) => {
+                window.nativeTestText = args;
+                receive(...args);
+            };
+            window.webkit.messageHandlers.documents.postMessage({action: "text", id});
+            """, arguments: ["id": second.id], in: nil, contentWorld: .page)
+        let shared = try await reader.webView.callAsyncJavaScript("""
+            const end = Date.now() + 10000;
+            while (!window.nativeTestText) {
+                if (Date.now() > end) throw new Error("Document bridge timeout");
+                await new Promise(resolve => setTimeout(resolve, 20));
+            }
+            return window.nativeTestText;
+            """, in: nil, contentWorld: .page) as? [Any]
+        XCTAssertEqual(shared?.first as? String, second.id)
+        XCTAssertTrue((shared?[1] as? String)?.contains("hello native context") == true)
+        XCTAssertEqual(shared?[2] as? Int, 2)
+        _ = try await reader.webView.callAsyncJavaScript("""
+            window.pdfPreview.goToPage(2);
+            window.pdfPreview.find("hello");
+            window.pdfPreview.setLanguagePreference("id");
+            window.pdfPreview.setOpenDocuments(documents);
+            window.pdfPreview.receiveDocumentText(id, "hello native context", 2, false);
+            """, arguments: ["documents": hub.list(current: first.id), "id": second.id], in: nil, contentWorld: .page)
+        let lang = try await reader.webView.callAsyncJavaScript("return document.documentElement.lang;", in: nil, contentWorld: .page)
+        XCTAssertEqual(lang as? String, "id")
+        if let directory = ProcessInfo.processInfo.environment["NATIVE_REBUILD_ARTIFACTS"] {
+            let image = try await reader.webView.takeSnapshot(configuration: nil)
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(image.tiffRepresentation)))
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("hidden-viewer.png"))
+        }
+        XCTAssertNotNil(first.pdf.printOperation(for: NSPrintInfo.shared, scalingMode: .pageScaleToFit, autoRotate: true))
+        other.closeResources()
+        XCTAssertNil(hub.text(for: second.id).text)
+        XCTAssertEqual(hub.documents.count, 1)
+        reader.closeResources()
+        reader.closeResources()
+        XCTAssertTrue(hub.documents.isEmpty)
+    }
+
+    @MainActor func testFetchedModelsCanSaveWithBlankModelInWebKit() async throws {
+        _ = NSApplication.shared
+        let hub = DocumentHub()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Viewer")
+        let reader = hub.newWindow(show: false, viewerRoot: root, dataStore: .nonPersistent())
+        defer { reader.closeResources(); reader.window?.close() }
+        let ready = expectation(description: "settings viewer loaded")
+        reader.didLoad = { ready.fulfill() }
+        await fulfillment(of: [ready], timeout: 15)
+
+        let result = try await reader.webView.callAsyncJavaScript("""
+            async function waitFor(predicate) {
+                const end = Date.now() + 5000;
+                while (!predicate()) {
+                    if (Date.now() > end) throw new Error("Settings flow timed out");
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                }
+            }
+            await waitFor(() => window.pdfPreview?.openSettings);
+            const fetchURL = "https://models.example.test/v1/models";
+            window.fetch = async (url) => {
+                if (url !== fetchURL) throw new Error("Unexpected model request");
+                return Response.json({data: Array.from({length: 37}, (_, i) => ({id: `model-${i}`}))});
+            };
+            window.pdfPreview.openSettings();
+            document.querySelector("#base-url").value = "https://models.example.test/v1";
+            document.querySelector("#model").value = "";
+            document.querySelector("#fetch-models").click();
+            await waitFor(() => document.querySelectorAll("#model-options option").length === 37);
+            document.querySelector('#settings-form button[type="submit"]').click();
+            return {
+                closed: !document.querySelector("#settings-dialog").open,
+                error: document.querySelector("#model-error").textContent,
+                model: JSON.parse(localStorage.getItem("pdf-preview.ai-settings.v1") ?? "{}").model,
+            };
+            """, in: nil, contentWorld: .page) as? [String: Any]
+        XCTAssertEqual(result?["closed"] as? Bool, true)
+        XCTAssertEqual(result?["error"] as? String, "")
+        XCTAssertEqual(result?["model"] as? String, "")
+    }
+
+    @MainActor func testDockIconUsesDarkArtworkOnlyInDarkAppearance() throws {
+        for (name, expectsDarkIcon) in [(NSAppearance.Name.aqua, false), (.darkAqua, true),
+                                       (.accessibilityHighContrastDarkAqua, true)] {
+            let appearance = try XCTUnwrap(NSAppearance(named: name))
+            XCTAssertEqual(AppMain.usesDarkIcon(for: appearance), expectsDarkIcon)
+        }
+    }
+
+    @MainActor private func makePDF(_ text: String) throws -> Data {
+        let data = NSMutableData()
+        let consumer = try XCTUnwrap(CGDataConsumer(data: data))
+        var box = CGRect(x: 0, y: 0, width: 300, height: 400)
+        let context = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &box, nil))
+        for _ in 0..<2 {
+            context.beginPDFPage(nil)
+            context.textPosition = CGPoint(x: 20, y: 200)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+                .font: NSFont.systemFont(ofSize: 14),
+            ]))
+            CTLineDraw(line, context)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return data as Data
+    }
+
+    @MainActor func testExplicitLanguageReturnsToSystemInHiddenViewer() async throws {
+        _ = NSApplication.shared
+        let saved = Language.preference
+        let stored = UserDefaults.standard.object(forKey: "nativeLanguage")
+        defer {
+            Language.preference = saved
+            if let stored { UserDefaults.standard.set(stored, forKey: "nativeLanguage") }
+            else { UserDefaults.standard.removeObject(forKey: "nativeLanguage") }
+        }
+        let system = Locale.preferredLanguages.first?.hasPrefix("id") == true ? "id" : "en"
+        let explicit = system == "en" ? "id" : "en"
+        Language.set(explicit)
+        let hub = DocumentHub()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Viewer")
+        let store = WKWebsiteDataStore.nonPersistent()
+        let seed = hub.newWindow(show: false, viewerRoot: root, dataStore: store)
+        defer { seed.closeResources(); seed.window?.close() }
+        let seeded = expectation(description: "seed viewer loaded")
+        seed.didLoad = { seeded.fulfill() }
+        await fulfillment(of: [seeded], timeout: 20)
+        let explicitSet = expectation(description: "explicit viewer preference persisted")
+        let seedLanguage = seed.bridge.languageChanged
+        var didSetExplicit = false
+        seed.bridge.languageChanged = { preference, language in
+            seedLanguage?(preference, language)
+            if preference == explicit, !didSetExplicit { didSetExplicit = true; explicitSet.fulfill() }
+        }
+        _ = try await seed.webView.callAsyncJavaScript("""
+            const end = Date.now() + 10000;
+            while (!window.pdfPreview) {
+                if (Date.now() > end) throw new Error("Viewer bridge timeout");
+                await new Promise(resolve => setTimeout(resolve, 20));
+            }
+            window.pdfPreview.setLanguagePreference(preference);
+            """, arguments: ["preference": explicit], in: nil, contentWorld: .page)
+        await fulfillment(of: [explicitSet], timeout: 10)
+        seed.closeResources()
+        seed.window?.close()
+
+        let reader = hub.newWindow(show: false, viewerRoot: root, dataStore: store)
+        defer { reader.closeResources(); reader.window?.close() }
+        let loaded = expectation(description: "viewer reopened under explicit preference")
+        let initialLanguage = reader.bridge.languageChanged
+        var didLoadExplicit = false
+        reader.bridge.languageChanged = { preference, language in
+            initialLanguage?(preference, language)
+            if preference == explicit, !didLoadExplicit { didLoadExplicit = true; loaded.fulfill() }
+        }
+        await fulfillment(of: [loaded], timeout: 20)
+        XCTAssertEqual(Language.preference, explicit)
+        let initial = try await reader.webView.callAsyncJavaScript("return document.documentElement.lang;", in: nil, contentWorld: .page)
+        XCTAssertEqual(initial as? String, explicit)
+        let returned = expectation(description: "system preference delivered through existing bridge")
+        let updateLanguage = reader.bridge.languageChanged
+        var reportedLanguage: String?
+        var didReturn = false
+        reader.bridge.languageChanged = { preference, language in
+            updateLanguage?(preference, language)
+            if preference == "system", !didReturn {
+                didReturn = true
+                reportedLanguage = language
+                returned.fulfill()
+            }
+        }
+        reader.bridge.call("setLanguagePreference", ["system"])
+        await fulfillment(of: [returned], timeout: 10)
+        let pageLanguage = try await reader.webView.callAsyncJavaScript("return document.documentElement.lang;", in: nil, contentWorld: .page)
+        XCTAssertEqual(Language.resolved, system)
+        XCTAssertEqual(reportedLanguage, system)
+        XCTAssertEqual(pageLanguage as? String, Language.resolved)
+        XCTAssertFalse(try XCTUnwrap(reader.window).isVisible)
+    }
+
+    @MainActor func testRealHTTPStreamingOrder() async throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = ["-u", "-c", """
+        from http.server import HTTPServer, BaseHTTPRequestHandler
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(429)
+                self.send_header('Content-Length', '12')
+                self.end_headers()
+                self.wfile.write(b'data: hello\\n')
+                self.wfile.flush()
+            def log_message(self, *args): pass
+        server = HTTPServer(('127.0.0.1', 0), Handler)
+        print(server.server_port, flush=True)
+        server.handle_request()
+        """]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        defer { if process.isRunning { process.terminate() } }
+        let port = try XCTUnwrap(String(data: pipe.fileHandleForReading.availableData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines))
+        let done = expectation(description: "HTTP stream completed")
+        var types: [String] = []
+        var bytes = Data()
+        let stream = HTTPStream(id: "real") { event, terminal in
+            types.append(event["type"] as! String)
+            if event["type"] as? String == "response" { XCTAssertEqual(event["status"] as? Int, 429) }
+            if let encoded = event["base64"] as? String { bytes.append(Data(base64Encoded: encoded)!) }
+            if terminal { done.fulfill() }
+        }
+        stream.start(URLRequest(url: URL(string: "http://127.0.0.1:\(port)/")!))
+        await fulfillment(of: [done], timeout: 10)
+        XCTAssertEqual(types.first, "response")
+        XCTAssertEqual(types.last, "complete")
+        XCTAssertEqual(types.filter { $0 == "response" }.count, 1)
+        XCTAssertEqual(String(data: bytes, encoding: .utf8), "data: hello\n")
+        stream.cancel()
+    }
+
+    @MainActor func testSchemeCancellationAndMissingDocument() {
+        _ = NSApplication.shared
+        let view = WKWebView()
+        let router = ResourceRouter(root: URL(fileURLWithPath: "/nonexistent"))
+        let task = SchemeTask("pdf-preview://app/current.pdf")
+        router.webView(view, start: task)
+        XCTAssertEqual(task.status, 404)
+        XCTAssertEqual(task.events, ["response", "finish"])
+        router.documentData = Data("%PDF-1.7\n".utf8)
+        let stopped = SchemeTask("pdf-preview://app/current.pdf")
+        stopped.onResponse = { router.webView(view, stop: stopped) }
+        router.webView(view, start: stopped)
+        XCTAssertEqual(stopped.events, ["response"])
+        router.close()
+        router.close()
+        let late = SchemeTask("pdf-preview://app/index.html")
+        router.webView(view, start: late)
+        XCTAssertTrue(late.events.isEmpty)
+    }
+
+    @MainActor func testPasswordCancelAndUnlockInHiddenViewer() async throws {
+        _ = NSApplication.shared
+        let hub = DocumentHub()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Viewer")
+        let source = try XCTUnwrap(PDFDocument(data: makePDF("protected context")))
+        let bytes = try XCTUnwrap(source.dataRepresentation(options: [
+            PDFDocumentWriteOption.userPasswordOption: "reader",
+            PDFDocumentWriteOption.ownerPasswordOption: "owner",
+        ]))
+        for cancel in [true, false] {
+            let locked = try XCTUnwrap(PDFDocument(data: bytes))
+            XCTAssertTrue(locked.isLocked)
+            let doc = DocumentHub.Document(url: URL(fileURLWithPath: "/protected.pdf"), data: bytes, pdf: locked)
+            let reader = hub.newWindow(document: doc, show: false, viewerRoot: root, dataStore: .nonPersistent())
+            defer { reader.closeResources(); reader.window?.close() }
+            let loaded = expectation(description: "encrypted PDF page loaded")
+            reader.didLoad = { loaded.fulfill() }
+            await fulfillment(of: [loaded], timeout: 20)
+            let outcome = try await reader.webView.callAsyncJavaScript("""
+                async function waitFor(predicate) {
+                    const end = Date.now() + 15000;
+                    while (!predicate()) {
+                        if (Date.now() > end) throw new Error("Password UI timed out");
+                        await new Promise(resolve => setTimeout(resolve, 25));
+                    }
+                }
+                await waitFor(() => document.querySelector("#pdf-password-dialog").open);
+                if (cancel) {
+                    document.querySelector("#cancel-pdf-password").click();
+                    await waitFor(() => !document.querySelector("#pdf-password-dialog").open);
+                    return "cancelled";
+                }
+                document.querySelector("#pdf-password-input").value = "reader";
+                document.querySelector("#pdf-password-form").requestSubmit();
+                await waitFor(() => !document.querySelector("#pdf-password-dialog").open && document.querySelector("#status").hidden);
+                return "unlocked";
+                """, arguments: ["cancel": cancel], in: nil, contentWorld: .page)
+            XCTAssertEqual(outcome as? String, cancel ? "cancelled" : "unlocked")
+            XCTAssertFalse(try XCTUnwrap(reader.window).isVisible)
+        }
+    }
+
+    @MainActor func testRedirectPolicyAndAuthorization() {
+        let stream = HTTPStream(id: "redirect") { _, _ in XCTFail("Redirect must not emit stream data") }
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel(); stream.cancel() }
+        let origin = URL(string: "https://first.example/path")!
+        let response = HTTPURLResponse(url: origin, statusCode: 302, httpVersion: nil, headerFields: nil)!
+        let task = session.dataTask(with: origin)
+        for destination in ["https://first.example/next", "https://other.example/next", "file:///etc/passwd"] {
+            var request = URLRequest(url: URL(string: destination)!)
+            request.setValue("Bearer private", forHTTPHeaderField: "Authorization")
+            stream.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request) { next in
+                if destination.hasPrefix("file:") { XCTAssertNil(next) }
+                else if destination.contains("other.example") { XCTAssertNil(next?.value(forHTTPHeaderField: "Authorization")) }
+                else { XCTAssertEqual(next?.value(forHTTPHeaderField: "Authorization"), "Bearer private") }
+            }
+        }
+    }
+
+    @MainActor func testSharedTextCharacterLimit() {
+        _ = NSApplication.shared
+        let hub = DocumentHub()
+        let pdf = TextPDF()
+        let document = DocumentHub.Document(url: URL(fileURLWithPath: "/text.pdf"), data: Data(), pdf: pdf)
+        let reader = hub.newWindow(document: document, show: false, dataStore: .nonPersistent())
+        defer { reader.closeResources(); reader.window?.close() }
+        let result = hub.text(for: document.id)
+        XCTAssertEqual(result.text?.count, 60_000)
+        XCTAssertEqual(result.text?.last, Character("e\u{301}"))
+        XCTAssertEqual(result.pages, 4)
+        XCTAssertTrue(result.truncated)
+    }
+
+    @MainActor func testNativeMenuIntegrations() {
+        _ = NSApplication.shared
+        let saved = Language.preference
+        let menu = NSApp.mainMenu
+        defer { Language.preference = saved; NSApp.mainMenu = menu }
+        let app = AppMain()
+        Language.preference = "en"
+        app.buildMenus()
+        let bar = NSApp.mainMenu!
+        XCTAssertEqual(bar.items.map(\.title), ["PDF Preview", "File", "Edit", "View", "Language", "Window"])
+        let file = bar.item(withTitle: "File")!.submenu!
+        XCTAssertNotNil(file.item(withTitle: "Open…")?.action)
+        XCTAssertNotNil(file.item(withTitle: "Open Recent")?.submenu)
+        XCTAssertEqual(file.item(withTitle: "Print…")?.keyEquivalent, "p")
+        XCTAssertEqual(file.item(withTitle: "Close")?.keyEquivalent, "w")
+        XCTAssertNotNil(bar.item(withTitle: "Window")?.submenu?.item(withTitle: "Next Tab")?.action)
+        Language.preference = "id"
+        app.buildMenus()
+        XCTAssertNotNil(NSApp.mainMenu?.item(withTitle: "Berkas")?.submenu?.item(withTitle: "Buka…"))
+    }
+}
+
+private final class TextPDF: PDFDocument {
+    override var string: String? { String(repeating: "e\u{301}", count: 60_001) }
+    override var pageCount: Int { 4 }
+}
+
+@MainActor private final class SchemeTask: NSObject, @preconcurrency WKURLSchemeTask {
+    let request: URLRequest
+    var events: [String] = []
+    var status: Int?
+    var onResponse: (() -> Void)?
+    init(_ url: String) { request = URLRequest(url: URL(string: url)!) }
+    func didReceive(_ response: URLResponse) {
+        events.append("response")
+        status = (response as? HTTPURLResponse)?.statusCode
+        onResponse?()
+    }
+    func didReceive(_ data: Data) { events.append("data") }
+    func didFinish() { events.append("finish") }
+    func didFailWithError(_ error: any Error) { events.append("error") }
+}

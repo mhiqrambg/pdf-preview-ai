@@ -1,0 +1,25 @@
+# Local Xcode state and build products
+xcuserdata/
+*.xcuserstate
+*.hmap
+*.dSYM
+*.dSYM.zip
+build/
+DerivedData/
+.build/
+.swiftpm/
+Package.resolved
+
+# Local dependencies, credentials, and Finder metadata
+node_modules/
+Secrets.xcconfig
+.DS_Store
+
+# Release archives and checksums from archive.sh or CI
+/PDF-Preview-ai.zip
+/PDF-Preview-ai.zip.sha256
+dist/
+
+# Editor state
+.idea/
+.vscode/

@@ -1,0 +1,30 @@
+# Inactive template. Activate only after resource permissions and migration approval.
+name: Standalone unsigned release
+"on":
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: write
+concurrency:
+  group: standalone-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.repository == 'mhiqrambg/pdf-preview-ai'
+    runs-on: macos-15
+    steps:
+      # actions/checkout v4.2.2, verified against its upstream tag.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Validate tag and package prepared standalone resources
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source standalone/scripts/release.sh
+          read_version
+          [[ "$GITHUB_REF_NAME" == "$TAG" ]] || die "Tag differs from standalone version"
+          bash standalone/scripts/release.sh --existing-tag "$RUNNER_TEMP/standalone release"

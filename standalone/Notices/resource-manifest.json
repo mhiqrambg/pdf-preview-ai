@@ -1,0 +1,333 @@
+[
+  {
+    "source": "pdf-preview-ai/PDFViewer/index.html",
+    "output": "Viewer/index.html",
+    "sha256": "d8c2bccb809682646fcf5863a2f20c5e95fc1add06d03ac64d3aa4903db78629"
+  },
+  {
+    "source": "pdf-preview-ai/PDFViewer/pdf-viewer.js",
+    "output": "Viewer/pdf-viewer.js",
+    "sha256": "f151f29889d65a68873866cc5bce4382f054fa328b81b13f9b0a9fee367a3062"
+  },
+  {
+    "source": "pdf-preview-ai/PDFViewer/pdf-viewer.css",
+    "output": "Viewer/pdf-viewer.css",
+    "sha256": "eb46f83d707bd02441df3deac32bd8b78514e7431b0432cc4b8ffbcda1807578"
+  },
+  {
+    "source": "pdf-preview-ai/PDFViewer/pdf.worker.min.mjs",
+    "output": "Viewer/pdf.worker.min.mjs",
+    "sha256": "1e64c8240e54735ec5913b37acd5134747799cb8c6bb3777c70adbc01232d2aa"
+  },
+  {
+    "source": "pdf-preview-ai/PDFViewer/assets/empty-document.png",
+    "output": "Viewer/assets/empty-document.png",
+    "sha256": "f7ebf00d6adcc7378f7a79363c43f16e5f2d9f1fe53d3f502959b15d3f725bb7"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/LICENSE",
+    "output": "Notices/pdfjs-dist/LICENSE",
+    "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/dompurify/LICENSE",
+    "output": "Notices/dompurify/LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/dompurify/LICENSE-MPL",
+    "output": "Notices/dompurify/LICENSE-MPL",
+    "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/marked/LICENSE",
+    "output": "Notices/marked/LICENSE",
+    "sha256": "8e3a3f82f59a60958f56ca08f445647c32a4733dc7ca6c2c46f6eb898471ab9c"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/LICENSE",
+    "output": "Notices/katex/LICENSE",
+    "sha256": "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/cmaps/LICENSE",
+    "output": "Notices/pdfjs-dist/cmaps/LICENSE",
+    "sha256": "aa92ab5a472974865a96fd4a4e9c13bb41bf6fe1b309cb6b8da48bc9e19839a2"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/standard_fonts/LICENSE_FOXIT",
+    "output": "Notices/pdfjs-dist/standard_fonts/LICENSE_FOXIT",
+    "sha256": "b578cdd2345840ada550bd12519533812320d5f1d21cf4c1c7e1b1b0a31c98b7"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/standard_fonts/LICENSE_LIBERATION",
+    "output": "Notices/pdfjs-dist/standard_fonts/LICENSE_LIBERATION",
+    "sha256": "d2c4d5b3e115a519cb58eb691aa64538397e2611f9ebe801392cf9667997e7dc"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/wasm/LICENSE_JBIG2",
+    "output": "Notices/pdfjs-dist/wasm/LICENSE_JBIG2",
+    "sha256": "9e66b7f1b934a28b37f3bc4dac97915de1674271e79a0a88182a18ed9731b4d1"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/wasm/LICENSE_OPENJPEG",
+    "output": "Notices/pdfjs-dist/wasm/LICENSE_OPENJPEG",
+    "sha256": "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_JBIG2",
+    "output": "Notices/pdfjs-dist/wasm/LICENSE_PDFJS_JBIG2",
+    "sha256": "aad3cce09842e00e9e11ad5e8fef8cc02fbc3a3768fe2f007443b9cee37aaee5"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_OPENJPEG",
+    "output": "Notices/pdfjs-dist/wasm/LICENSE_PDFJS_OPENJPEG",
+    "sha256": "717fc62da03292dbb4dd0c8280bd4ce7bb8550dcf31d772bc93455fb50313425"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_QCMS",
+    "output": "Notices/pdfjs-dist/wasm/LICENSE_PDFJS_QCMS",
+    "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_QUICKJS",
+    "output": "Notices/pdfjs-dist/wasm/LICENSE_PDFJS_QUICKJS",
+    "sha256": "7fdaed3d938f3dfce7189db07e74773c23789143a55db81a95d09dcbfda267b0"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/wasm/LICENSE_QCMS",
+    "output": "Notices/pdfjs-dist/wasm/LICENSE_QCMS",
+    "sha256": "36d847ae882f6574ebc72f56a4f354e4f104fde4a584373496482e97d52d31bc"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/wasm/LICENSE_QUICKJS",
+    "output": "Notices/pdfjs-dist/wasm/LICENSE_QUICKJS",
+    "sha256": "598fd7fc928e4350abce36e337ba5a1346923c5c692f5be92c3d8e29ddd7c18d"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/pdfjs-dist/iccs/LICENSE",
+    "output": "Notices/pdfjs-dist/iccs/LICENSE",
+    "sha256": "286e4fd7b447330b2c88e23890e3cd0a9d38cb398d4a59cb247f578ccbda3213"
+  },
+  {
+    "source": "LICENSE",
+    "output": "Notices/PROJECT-LICENSE",
+    "sha256": "07e51c8adb82d544746742f8ff93fbf4fd156fb6eecc8f76ac803f5c6d629d3b"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_AMS-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "68534840bcfdd2bffb6f0e8deb48684dd01e7f04ea2813267577afb906de1d13"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Caligraphic-Bold.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "07d8e303ce4fc12b4bb54f1004170dd190a1f3db45d400fe68060df3e0897268"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Caligraphic-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "ed0b74372feefcbb9c0666b2e210da37b7e49fa7fbbf3eeb11db5f693dacfbb7"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Fraktur-Bold.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "9163df9c7122432e6495b4229fa9071cf9ae86a758ae5efc4924ec2e1a6dbce1"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Fraktur-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "1e6f9579e90e2cac37f8f60a597c436e075c114385652b7cbeb0dec0421291b3"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Main-Bold.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "138ac28d1663b3037e9c5f52371fa5c63d8324f4a38d22cd573e6ea3a3fd0cf8"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Main-BoldItalic.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "70ee1f64a20f2048c21940ef46d0144fd215baa953ca69afd1e31e98544f708f"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Main-Italic.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "0d85ae7cc30f23790a7f1a58c4a112fdca8aae769b6ba11429af1d98b1b6cb3a"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Main-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "d0332f52868370fd83ae7fa46470f90c8f2eab2fcf12bc4f88080b340c95a830"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Math-BoldItalic.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "f9377ab0271cda59af24bcffbd46a4d0c8a3572ffafdbb38de2ad5ea7b0d5ee5"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Math-Italic.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "08ce98e51b04d58945a301e639e02b6998af29fdfd61a7b8afdd07bbfc479d4a"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_SansSerif-Bold.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "1ece03f79f95277d57dc7f6b435a74e1379b0d46104a8530286b60ff49369ea0"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_SansSerif-Italic.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "3931dd81faed86ba021bb2bbdc36f5bed9a38d6b4f4077aca59b265aa1b02083"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_SansSerif-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "f36ea897e19f4a2e571d1e900e4e3710e438deb05a842486045ba0a3e616a4ad"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Script-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "1c67f068fea8bb09bf099c088b1cf64bd27516a6e07f4684344873564bb66a67"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Size1-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "95b6d2f1a50173bfedb8c63e1d1c99b10427d0a4df4201cb44513b226951a22b"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Size2-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "a6b2099fb555c60e3a0db3a08842ebf1d732c6eb4e4bf44913613bed4fc4e39b"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Size3-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "500e04d54f0d51666332c9d2089aa803be22aa878eca539e59fa53c6e522b082"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Size4-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "c647367d1dd4e162468717d020e1fc0f1dc5c26ebfdffbe55261713bf88c5877"
+  },
+  {
+    "source": "scripts/pdf-viewer-bundle/node_modules/katex/dist/fonts/KaTeX_Typewriter-Regular.ttf",
+    "output": "Notices/katex/FONT-NOTICES.txt",
+    "transform": "extract sfnt name table copyright/license/URL fields 0, 13, 14",
+    "source_sha256": "f01f3e87d9c6a61c0c081ceb577abd864eb00a612f7ac1620dd6915fad2ef5aa"
+  },
+  {
+    "source": "https://openfontlicense.org/documents/OFL.txt",
+    "output": "Notices/katex/OFL-1.1.txt",
+    "transform": "license text, excluding example copyright template and separator lines",
+    "sha256": "74ba2e8a3e010fa81dc24958b23ad2dc885638b0b2da37ae4a2299e76b6b69f7"
+  },
+  {
+    "source": "pdf-preview-ai/Assets.xcassets/AppLogo.imageset/AppLogo-light.png",
+    "output": "Assets.xcassets/AppLogo.imageset/AppLogo-light.png",
+    "sha256": "e2dfce6da7dd13949ce838de4dfba061a9e2e946b13cf239ea022fb761908471"
+  },
+  {
+    "source": "pdf-preview-ai/Assets.xcassets/AppLogo.imageset/AppLogo-dark.png",
+    "output": "Assets.xcassets/AppLogo.imageset/AppLogo-dark.png",
+    "sha256": "510573ccc930839be62a7562ad20a9c27907efbaa060d4ca90fde6cd2ff416ae"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-16@1x.png",
+    "transform": "sips -z 16 16",
+    "sha256": "d476137ecff4d4170c893dc172de371579b3f74e6b4b4bc264014c516abeeaca"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-16@2x.png",
+    "transform": "sips -z 32 32",
+    "sha256": "f5030be5a5ecad5aa3c9c8a19db9260979eb11deecfab9443be21c9f5d9493ff"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-32@1x.png",
+    "transform": "sips -z 32 32",
+    "sha256": "f5030be5a5ecad5aa3c9c8a19db9260979eb11deecfab9443be21c9f5d9493ff"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-32@2x.png",
+    "transform": "sips -z 64 64",
+    "sha256": "1fd39377803031b37515d225e4af55738713e7cc73df9c25fc3595ebeb813380"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-128@1x.png",
+    "transform": "sips -z 128 128",
+    "sha256": "3603da3732b102e8b07f849af6948a5e78b37850e65445e04296bfbf70478302"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-128@2x.png",
+    "transform": "sips -z 256 256",
+    "sha256": "10166ed543ff7fb2ce4bd10b9364a7eb83787a0c5b88f7ff5c7822f3a0a96965"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-256@1x.png",
+    "transform": "sips -z 256 256",
+    "sha256": "10166ed543ff7fb2ce4bd10b9364a7eb83787a0c5b88f7ff5c7822f3a0a96965"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-256@2x.png",
+    "transform": "sips -z 512 512",
+    "sha256": "16f6b9a1974afd94e5abf40104dcaa23e2ed33de29bca272b556e0b65b5dfcad"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-512@1x.png",
+    "transform": "sips -z 512 512",
+    "sha256": "16f6b9a1974afd94e5abf40104dcaa23e2ed33de29bca272b556e0b65b5dfcad"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "Assets.xcassets/AppIcon.appiconset/icon-512@2x.png",
+    "transform": "sips -z 1024 1024",
+    "sha256": "80ffca751d6be83258a505e91c402147ec84eccb127dfb51b2da5eb696fd80dc"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Dark.png",
+    "output": "Artwork/AppIcon Dark.png",
+    "sha256": "510573ccc930839be62a7562ad20a9c27907efbaa060d4ca90fde6cd2ff416ae"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Light.png",
+    "output": "AppIcon.icon/Assets/Light.png",
+    "sha256": "e2dfce6da7dd13949ce838de4dfba061a9e2e946b13cf239ea022fb761908471"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Dark.png",
+    "output": "AppIcon.icon/Assets/Dark.png",
+    "sha256": "510573ccc930839be62a7562ad20a9c27907efbaa060d4ca90fde6cd2ff416ae"
+  },
+  {
+    "source": "pdf-preview-ai/AppIcon.icon/Assets/AppIcon Dark.png",
+    "output": "Assets.xcassets/DockIconDark.imageset/icon.png",
+    "sha256": "510573ccc930839be62a7562ad20a9c27907efbaa060d4ca90fde6cd2ff416ae"
+  }
+]

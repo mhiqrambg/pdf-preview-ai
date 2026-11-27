@@ -1,0 +1,327 @@
+import "./styles.css";
+import "katex/dist/katex.min.css";
+import { FindController } from "./find";
+import { applyTranslations, resolveLanguage, setLanguage, t } from "./i18n";
+import { ImageSelectionController } from "./imageSelection";
+import { PdfViewer, type DocumentText, type PdfViewerState } from "./pdfLoader";
+import { SelectionPopover } from "./selectionPopover";
+import { SidebarController, type SharedDocument } from "./sidebar";
+import { SettingsController } from "./settingsView";
+import { loadSettings, saveSettings, type ThemeMode } from "./settings";
+
+function requiredElement<T extends Element>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (element === null) {
+    throw new Error(`Missing viewer element: ${selector}`);
+  }
+  return element;
+}
+
+const scrollContainer = requiredElement<HTMLElement>("#viewer-scroll");
+const pagesContainer = requiredElement<HTMLElement>("#pages");
+const emptyState = requiredElement<HTMLElement>("#empty-state");
+const status = requiredElement<HTMLElement>("#status");
+let settings = loadSettings();
+applyTheme(settings.theme);
+
+function requestPassword(incorrect: boolean): Promise<string | null> {
+  const dialog = requiredElement<HTMLDialogElement>("#pdf-password-dialog");
+  const form = requiredElement<HTMLFormElement>("#pdf-password-form");
+  const input = requiredElement<HTMLInputElement>("#pdf-password-input");
+  const message = requiredElement<HTMLElement>("#pdf-password-message");
+  const cancel = requiredElement<HTMLButtonElement>("#cancel-pdf-password");
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: string | null): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      form.onsubmit = null;
+      cancel.onclick = null;
+      dialog.close();
+      resolve(value);
+    };
+    message.textContent = t(incorrect ? "viewer.passwordIncorrect" : "viewer.passwordPrompt");
+    input.value = "";
+    // The form would close itself before we could read the field.
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      if (input.value.length === 0) {
+        return;
+      }
+      finish(input.value);
+    };
+    cancel.onclick = () => finish(null);
+    dialog.addEventListener("close", () => finish(null), { once: true });
+    dialog.showModal();
+    input.focus();
+  });
+}
+
+let settingsController!: SettingsController;
+const viewer = new PdfViewer(scrollContainer, pagesContainer, {
+  onStateChange(state) {
+    postState(state);
+  },
+  onError(error) {
+    showError(error.message);
+  },
+  requestPassword,
+});
+let sidebar: SidebarController;
+const imageSelection = new ImageSelectionController(pagesContainer, (area) => {
+  sidebar.attachImage(area);
+});
+sidebar = new SidebarController(
+  () => settings,
+  (model) => {
+    settings = { ...settings, model };
+    saveSettings(settings);
+  },
+  () => imageSelection.start(),
+  () => viewer.documentText(),
+  () => ({ page: viewer.pageNumber, count: viewer.pageCount }),
+  requestOpenDocuments,
+  requestSharedDocumentText,
+);
+settingsController = new SettingsController(
+  () => settings,
+  (nextSettings) => {
+    settings = nextSettings;
+    saveSettings(settings);
+    applyTheme(settings.theme);
+    sidebar.refreshModel();
+    applyLanguage();
+  },
+  undefined,
+  (name) => sidebar.clearHistory(name),
+  () => sidebar.refreshModel(),
+);
+const pendingDocumentTexts = new Map<string, (text: DocumentText | null) => void>();
+
+function requestOpenDocuments(): void {
+  postMessage("documents", { action: "list" });
+}
+
+function requestSharedDocumentText(id: string): Promise<DocumentText | null> {
+  return new Promise((resolve) => {
+    pendingDocumentTexts.set(id, resolve);
+    postMessage("documents", { action: "text", id });
+    window.setTimeout(() => {
+      if (pendingDocumentTexts.get(id) === resolve) {
+        pendingDocumentTexts.delete(id);
+        resolve(null);
+      }
+    }, 20_000);
+  });
+}
+
+const find = new FindController(pagesContainer, {
+  pageText: () => viewer.pageTexts(),
+  ensurePage: (pageNumber) => {
+    if (pageNumber !== viewer.pageNumber) {
+      viewer.goToPage(pageNumber);
+    }
+    return viewer.ensurePage(pageNumber);
+  },
+  pageElement: (pageNumber) => viewer.pageElement(pageNumber),
+}, (matches) => postMessage("findState", { matches }));
+sidebar.setDocumentName(new URLSearchParams(window.location.search).get("name"));
+applyLanguage();
+
+installBridge();
+
+requiredElement<HTMLButtonElement>("#choose-file-button").addEventListener("click", () => {
+  postMessage("chooseFile");
+});
+
+for (const eventName of ["dragenter", "dragover"]) {
+  document.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    document.body.classList.add("is-dragging");
+  });
+}
+for (const eventName of ["dragleave", "drop"]) {
+  document.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    document.body.classList.remove("is-dragging");
+  });
+}
+document.addEventListener("drop", (event) => {
+  const file = event.dataTransfer?.files[0];
+  if (file !== undefined) {
+    void loadFile(file);
+  }
+});
+
+const selectionPopover = new SelectionPopover(
+  pagesContainer,
+  requiredElement<HTMLElement>("#selection-popover"),
+  (request) => sidebar.handleSelectionRequest(request),
+  (quote) => sidebar.previewSelection(quote),
+);
+selectionPopover.start();
+
+window.addEventListener("beforeunload", () => {
+  selectionPopover.destroy();
+  settingsController.destroy();
+  void viewer.destroy();
+});
+
+void loadNativeDocument();
+
+function postState(state: PdfViewerState): void {
+  scriptHandler()?.postMessage({
+    pageNumber: state.pageNumber,
+    pageCount: state.pageCount,
+    zoom: state.zoom,
+  });
+}
+
+function scriptHandler(): { postMessage: (message: unknown) => void } | undefined {
+  return postMessageHandler("viewerState");
+}
+
+function postMessage(name: string, body: unknown = {}): void {
+  postMessageHandler(name)?.postMessage(body);
+}
+
+function postMessageHandler(
+  name: string,
+): { postMessage: (message: unknown) => void } | undefined {
+  const webkit = (window as unknown as {
+    webkit?: { messageHandlers?: Record<string, { postMessage: (message: unknown) => void }> };
+  }).webkit;
+  return webkit?.messageHandlers?.[name];
+}
+
+// The native toolbar drives the viewer through this object; the page has no
+// toolbar of its own.
+function installBridge(): void {
+  (window as unknown as { pdfPreview: unknown }).pdfPreview = {
+    nextPage: () => viewer.nextPage(),
+    previousPage: () => viewer.previousPage(),
+    goToPage: (pageNumber: number) => viewer.goToPage(pageNumber),
+    zoomIn: () => void viewer.zoomIn(),
+    zoomOut: () => void viewer.zoomOut(),
+    actualSize: () => void viewer.setZoom(1),
+    fitToWidth: () => void viewer.fitToWidth(),
+    toggleSidebar: () => sidebar.toggle(),
+    setReadingMode: (enabled: boolean) => {
+      document.documentElement.toggleAttribute("data-reading-mode", enabled);
+    },
+    openSettings: () => settingsController.open(),
+    find: (query: string): void => { void find.search(query); },
+    findNext: (): void => { void find.next(); },
+    findPrevious: (): void => { void find.previous(); },
+    clearFind: () => find.clear(),
+    setOpenDocuments: (documents: SharedDocument[]) => sidebar.setOpenDocuments(documents),
+    receiveDocumentText: (
+      id: string,
+      text: string | null,
+      pages: number,
+      truncated: boolean,
+    ) => {
+      const resolve = pendingDocumentTexts.get(id);
+      if (resolve === undefined) {
+        return;
+      }
+      pendingDocumentTexts.delete(id);
+      resolve(text === null ? null : { text, pages, truncated });
+    },
+    chooseFile: () => postMessage("chooseFile"),
+    startImageSelection: () => imageSelection.start(),
+    setLanguagePreference: (preference: string) => {
+      const next = preference === "en" || preference === "id" ? preference : "system";
+      settings = { ...settings, language: next };
+      saveSettings(settings);
+      applyLanguage();
+    },
+  };
+}
+
+async function loadNativeDocument(): Promise<void> {
+  // WebKit refuses a subresource fetch across hosts of a custom scheme, so the
+  // app serves the same bytes at the page's own host.
+  try {
+    const response = await fetch("./current.pdf");
+    if (!response.ok) {
+      showEmpty();
+      return;
+    }
+    await loadBytes(new Uint8Array(await response.arrayBuffer()));
+  } catch (error) {
+    // The scheme handler answers a missing document with a 404, and a failed
+    // subresource load reaches the page as a network error.
+    if (error instanceof TypeError) {
+      showEmpty();
+      return;
+    }
+    showError(messageFrom(error));
+  }
+}
+
+function messageFrom(error: unknown): string {
+  return error instanceof Error ? error.message : t("viewer.openFailed");
+}
+
+async function loadFile(file: File): Promise<void> {
+  const looksLikePDF = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  if (!looksLikePDF) {
+    showError(t("viewer.choosePdf"));
+    return;
+  }
+  sidebar.setDocumentName(file.name);
+  await loadBytes(new Uint8Array(await file.arrayBuffer()));
+}
+
+async function loadBytes(data: Uint8Array): Promise<void> {
+  imageSelection.cancel();
+  sidebar.clearSelection();
+  status.textContent = t("viewer.loading");
+  status.hidden = false;
+  emptyState.hidden = true;
+
+  try {
+    pagesContainer.hidden = false;
+    await viewer.load(data);
+    status.hidden = true;
+  } catch (error) {
+    showError(messageFrom(error));
+  }
+}
+
+function showEmpty(): void {
+  pagesContainer.hidden = true;
+  status.hidden = true;
+  emptyState.hidden = false;
+  postState({ pageNumber: 1, pageCount: 0, zoom: 1 });
+}
+
+function showError(message: string): void {
+  pagesContainer.hidden = true;
+  emptyState.hidden = true;
+  status.textContent = message;
+  status.hidden = false;
+}
+
+function applyTheme(theme: ThemeMode): void {
+  document.documentElement.dataset.theme = theme;
+}
+
+function applyLanguage(): void {
+  const nativeLanguage = new URLSearchParams(window.location.search).get("lang");
+  const language = resolveLanguage(
+    settings.language === "system" && (nativeLanguage === "en" || nativeLanguage === "id")
+      ? nativeLanguage
+      : settings.language,
+  );
+  setLanguage(language);
+  applyTranslations();
+  sidebar.refreshLanguage();
+  postMessageHandler("language")?.postMessage({
+    preference: settings.language,
+    language,
+  });
+}

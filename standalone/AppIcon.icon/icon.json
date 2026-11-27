@@ -1,0 +1,16 @@
+{
+  "groups": [
+    {
+      "layers": [
+        {
+          "name": "PDF Preview",
+          "image-name-specializations": [
+            { "value": "Light.png" },
+            { "appearance": "dark", "value": "Dark.png" }
+          ]
+        }
+      ]
+    }
+  ],
+  "supported-platforms": { "squares": "shared" }
+}

@@ -1,0 +1,1 @@
+../../../../pdf-preview-ai/App/Localization.swift

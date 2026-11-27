@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Build unsigned app
+        run: |
+          xcodebuild -project standalone/pdf-preview-ai.xcodeproj \
+            -scheme pdf-preview-ai \
+            -configuration Release \
+            -derivedDataPath .build/derived \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Zip app
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            .build/derived/Build/Products/Release/PDF\ Preview.app \
+            PDF-Preview-ai.zip
+
+      # The cask pins this exact asset by digest; print it so a release can fill
+      # in `sha256` in standalone/distribution/pdf-preview-ai.rb from the built zip.
+      - name: Print asset checksum
+        run: shasum -a 256 PDF-Preview-ai.zip
+
+      # Re-running the tag push must work: reuse an existing release instead of
+      # failing on `create`, and clobber the asset so the zip is replaced.
+      - name: Attach zip to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 ||
+            gh release create "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --generate-notes
+          gh release upload "${GITHUB_REF_NAME}" PDF-Preview-ai.zip --clobber
