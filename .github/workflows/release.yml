@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - 'v*'
+  # Retry path for `release.sh --retry` on an existing, matching v<version> tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to republish (must equal v<MARKETING_VERSION> from Version.xcconfig)'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,25 +19,84 @@ jobs:
   build:
     runs-on: macos-15
     steps:
+      # A retry must rebuild the exact tagged commit, not whatever the branch
+      # contains now; a tag push already has the tag as its ref.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app
 
-      - name: Build unsigned app
+      - name: Validate tag against Version.xcconfig
+        id: version
+        env:
+          # For a tag push this is the pushed ref; for a dispatch it is the
+          # operator-supplied tag. Both go through the same validation below.
+          REQUESTED_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          [[ "$EVENT_NAME" == "workflow_dispatch" || "$REF_TYPE" == "tag" ]] || {
+            echo "Release workflow must run on a tag push or an explicit tag dispatch" >&2
+            exit 1
+          }
+          # Parse both keys exactly once; reject missing, duplicated or malformed values.
+          values="$(python3 - standalone/Version.xcconfig <<'PY'
+          import pathlib, re, sys
+          text = pathlib.Path(sys.argv[1]).read_text()
+          def setting(key, pattern):
+              values = re.findall(r"^\s*" + key + r"\s*=\s*(.*?)\s*$", text, re.M)
+              if len(values) != 1 or not re.fullmatch(pattern, values[0]):
+                  raise SystemExit("Invalid or duplicate " + key)
+              return values[0]
+          print(setting("MARKETING_VERSION", r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"))
+          print(setting("CURRENT_PROJECT_VERSION", r"[1-9][0-9]*"))
+          PY
+          )" || { echo "Invalid Version.xcconfig" >&2; exit 1; }
+          version="${values%%$'\n'*}"
+          build="${values#*$'\n'}"
+          expected_tag="v${version}"
+          [[ -n "${REQUESTED_TAG:-}" ]] || { echo "Missing release tag" >&2; exit 1; }
+          [[ "$REQUESTED_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo "Malformed release tag: ${REQUESTED_TAG}" >&2
+            exit 1
+          }
+          [[ "$REQUESTED_TAG" == "$expected_tag" ]] || {
+            echo "Stale tag: ${REQUESTED_TAG}, expected ${expected_tag} from Version.xcconfig" >&2
+            exit 1
+          }
+          echo "Releasing ${REQUESTED_TAG} (marketing ${version}, build ${build})"
+          echo "tag=${REQUESTED_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned universal app
         run: |
           xcodebuild -project standalone/pdf-preview-ai.xcodeproj \
             -scheme pdf-preview-ai \
             -configuration Release \
             -derivedDataPath .build/derived \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Zip app
+      - name: Verify both architectures
+        run: |
+          archs=$(lipo -archs ".build/derived/Build/Products/Release/PDF Preview.app/Contents/MacOS/PDF Preview")
+          echo "$archs"
+          [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] || {
+            echo "Universal build must contain arm64 and x86_64" >&2
+            exit 1
+          }
+
+      - name: Zip app and write checksum
         run: |
           ditto -c -k --sequesterRsrc --keepParent \
-            .build/derived/Build/Products/Release/PDF\ Preview.app \
+            ".build/derived/Build/Products/Release/PDF Preview.app" \
             PDF-Preview-ai.zip
+          shasum -a 256 PDF-Preview-ai.zip > PDF-Preview-ai.zip.sha256
 
       - name: Build the disk image
         run: |
@@ -43,14 +109,18 @@ jobs:
       - name: Print asset checksum
         run: shasum -a 256 PDF-Preview-ai.zip
 
-      # Re-running the tag push must work: reuse an existing release instead of
-      # failing on `create`, and clobber the asset so the zip is replaced.
-      - name: Attach zip to release
+      # Re-running the tag push or dispatching --retry must work: reuse an
+      # existing release instead of failing on `create`, and clobber the assets.
+      - name: Publish the release downloads
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 ||
-            gh release create "${GITHUB_REF_NAME}" \
-              --title "${GITHUB_REF_NAME}" \
-              --generate-notes
-          gh release upload "${GITHUB_REF_NAME}" PDF-Preview-ai.zip PDF-Preview-ai.dmg --clobber
+          set -euo pipefail
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag \
+              --title "PDF Preview $VERSION" --generate-notes
+          gh release upload "$TAG" \
+            PDF-Preview-ai.zip PDF-Preview-ai.zip.sha256 PDF-Preview-ai.dmg \
+            --clobber

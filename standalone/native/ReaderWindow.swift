@@ -4,15 +4,21 @@ import PDFKit
 
 @MainActor final class ReaderWebView: WKWebView {
     var openURL: ((URL) -> Void)?
+    var dragStateChanged: ((Bool) -> Void)?
     private func fileURL(_ sender: any NSDraggingInfo) -> URL? {
         (sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first
     }
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         guard let url = fileURL(sender), url.pathExtension.lowercased() == "pdf" else { return [] }
+        dragStateChanged?(true)
         return .copy
     }
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        dragStateChanged?(false)
+    }
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        defer { dragStateChanged?(false) }
         guard let url = fileURL(sender), url.pathExtension.lowercased() == "pdf" else { return false }
         openURL?(url)
         return true
@@ -70,6 +76,9 @@ import PDFKit
         bridge.hub = hub
         bridge.documentID = documentID
         bridge.attach(webView)
+        (webView as? ReaderWebView)?.dragStateChanged = { [weak self] active in
+            self?.bridge.call("setDragState", [active])
+        }
         bridge.chooseFile = { [weak hub] in hub?.chooseFile() }
         bridge.findAvailabilityChanged = { [weak self] in self?.canNavigateMatches = $0 }
         bridge.stateChanged = { [weak self] state in

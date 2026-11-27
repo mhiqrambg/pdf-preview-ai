@@ -136,25 +136,6 @@ requiredElement<HTMLButtonElement>("#choose-file-button").addEventListener("clic
   postMessage("chooseFile");
 });
 
-for (const eventName of ["dragenter", "dragover"]) {
-  document.addEventListener(eventName, (event) => {
-    event.preventDefault();
-    document.body.classList.add("is-dragging");
-  });
-}
-for (const eventName of ["dragleave", "drop"]) {
-  document.addEventListener(eventName, (event) => {
-    event.preventDefault();
-    document.body.classList.remove("is-dragging");
-  });
-}
-document.addEventListener("drop", (event) => {
-  const file = event.dataTransfer?.files[0];
-  if (file !== undefined) {
-    void loadFile(file);
-  }
-});
-
 const selectionPopover = new SelectionPopover(
   pagesContainer,
   requiredElement<HTMLElement>("#selection-popover"),
@@ -231,6 +212,9 @@ function installBridge(): void {
       resolve(text === null ? null : { text, pages, truncated });
     },
     chooseFile: () => postMessage("chooseFile"),
+    setDragState: (active: boolean) => {
+      document.body.classList.toggle("is-dragging", active);
+    },
     startImageSelection: () => imageSelection.start(),
     setLanguagePreference: (preference: string) => {
       const next = preference === "en" || preference === "id" ? preference : "system";
@@ -264,16 +248,6 @@ async function loadNativeDocument(): Promise<void> {
 
 function messageFrom(error: unknown): string {
   return error instanceof Error ? error.message : t("viewer.openFailed");
-}
-
-async function loadFile(file: File): Promise<void> {
-  const looksLikePDF = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-  if (!looksLikePDF) {
-    showError(t("viewer.choosePdf"));
-    return;
-  }
-  sidebar.setDocumentName(file.name);
-  await loadBytes(new Uint8Array(await file.arrayBuffer()));
 }
 
 async function loadBytes(data: Uint8Array): Promise<void> {

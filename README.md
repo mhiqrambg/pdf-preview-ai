@@ -14,6 +14,15 @@
 
 > Open a PDF, select a paragraph, and ask what it means — without copying it into a browser tab.
 
+## Screenshots
+
+![PDF Preview answering a question beside an open, highlighted PDF](<docs/screenshot/Screenshot 2026-11-28 at 05.52.42.png>)
+
+![Empty state with the Open a PDF illustration](<docs/screenshot/Screenshot 2026-11-28 at 06.16.11.png>)
+![Selection toolbar with Explain, Summarize, ID, EN, and Ask about selection](<docs/screenshot/Screenshot 2026-11-28 at 06.16.53.png>)
+![AI settings for Base URL, API key, model, language, theme, and chat history](<docs/screenshot/Screenshot 2026-11-28 at 06.17.22.png>)
+![Assistant answering a question about the current page in a 500-page PDF](<docs/screenshot/Screenshot 2026-11-28 at 06.21.34.png>)
+
 ## Installation
 
 Download `PDF-Preview-ai.dmg` (or `PDF-Preview-ai.zip`) from the [Releases](https://github.com/mhiqrambg/pdf-preview-ai/releases) page, open the disk image, drag **PDF Preview** to Applications, or [install with Homebrew](#releasing).
@@ -133,10 +142,12 @@ GitHub release, and Homebrew installs the zip with a cask.
 
 To prepare a release, update both `MARKETING_VERSION` and
 `CURRENT_PROJECT_VERSION` in `standalone/Version.xcconfig` and add the matching
-`CHANGELOG.md` entry. Then tag and push with `standalone/scripts/release.sh` —
-the `release.yml` workflow builds the standalone project, produces the zip and the
-disk image, and attaches both to the tag's GitHub release. To undo, `standalone/scripts/rollback-release.sh <version>`
-deletes the GitHub release and tag.
+`CHANGELOG.md` entry. Then run `bash standalone/scripts/release.sh` to create
+and push the `v<version>` tag; the `release.yml` workflow verifies the tag against
+`Version.xcconfig`, builds the standalone project, and attaches the zip, checksum
+and disk image to the tag's GitHub release. To undo,
+`standalone/scripts/rollback-release.sh <version> --yes` deletes the GitHub release
+and tag.
 
 Publication is blocked until the Icons8 empty-state illustration's redistribution
 permission is resolved; see `standalone/Notices/RESOURCE-NOTES.md`.

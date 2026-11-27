@@ -12,6 +12,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Reject versioned release refs
+        run: |
+          set -euo pipefail
+          # Preview builds must never share an identity with a v<version>
+          # release; keep the versioned-release path exclusive to Release.
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == v* ]]; then
+            echo "Refusing to build a versioned release ref in the preview workflow: ${GITHUB_REF_NAME}" >&2
+            exit 1
+          fi
+
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app
 
@@ -31,6 +41,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent \
             ".build/derived/Build/Products/Release/PDF Preview.app" \
             PDF-Preview-ai.zip
+          shasum -a 256 PDF-Preview-ai.zip > PDF-Preview-ai.zip.sha256
 
       - name: Build the disk image
         run: bash standalone/scripts/make-dmg.sh ".build/derived/Build/Products/Release/PDF Preview.app" PDF-Preview-ai.dmg
@@ -48,15 +59,21 @@ jobs:
           name: PDF-Preview-ai
           path: |
             PDF-Preview-ai.zip
+            PDF-Preview-ai.zip.sha256
             PDF-Preview-ai.dmg
 
       # A release asset is the only download a visitor can take without signing in.
+      # The preview-<run> prefix can never collide with a v<version> release.
       - name: Publish a preview download
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           tag="preview-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" PDF-Preview-ai.zip PDF-Preview-ai.dmg \
+          case "$tag" in
+            v*) echo "Refusing to publish a versioned tag from the preview workflow" >&2; exit 1 ;;
+          esac
+          gh release create "$tag" PDF-Preview-ai.zip PDF-Preview-ai.zip.sha256 PDF-Preview-ai.dmg \
             --prerelease \
             --title "Preview build ${GITHUB_RUN_NUMBER}" \
             --notes "Built from ${GITHUB_SHA}. Unsigned: open it once from Finder → Open, or run \`xattr -cr \"/Applications/PDF Preview.app\"\`."

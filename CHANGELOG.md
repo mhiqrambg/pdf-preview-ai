@@ -14,6 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AI sidebar with per-document chat sessions, revert and attachments, served through an OpenAI-compatible endpoint.
 - Multi-PDF context: several open documents can be attached to one conversation.
 - Settings for endpoint, model, language and appearance, with an English and Indonesian interface.
-- GitHub Actions release workflow that builds an unsigned zip and disk image, plus a Homebrew cask for installation.
+- Tag-driven GitHub Actions release workflow that builds an unsigned universal zip, checksum and disk image, plus a Homebrew cask for installation.
 
 [0.0.1]: https://github.com/mhiqrambg/pdf-preview-ai/releases/tag/v0.0.1

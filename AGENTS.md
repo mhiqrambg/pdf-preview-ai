@@ -92,9 +92,10 @@ other entitlement was broadened.
 
 A release PR must update both `MARKETING_VERSION` and
 `CURRENT_PROJECT_VERSION` in `standalone/Version.xcconfig` and the matching `CHANGELOG.md`
-entry. Tag with `standalone/scripts/release.sh`; `.github/workflows/release.yml` builds an
-unsigned app, zips it, and attaches it to the GitHub release.
-`standalone/scripts/rollback-release.sh <version>` removes the release and tag. The
+entry. Run `bash standalone/scripts/release.sh` to push the `v<version>` tag;
+`.github/workflows/release.yml` verifies it, builds an unsigned universal app, and
+attaches the zip, checksum and disk image to the GitHub release.
+`standalone/scripts/rollback-release.sh <version> --yes` removes the release and tag. The
 Homebrew cask template is `standalone/distribution/pdf-preview-ai.rb`; it points at
 `mhiqrambg/pdf-preview-ai`. Publication is blocked until the Icons8 illustration
 permission is resolved; see `standalone/Notices/RESOURCE-NOTES.md`.

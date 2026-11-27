@@ -107,23 +107,23 @@ After separate publication authorization and permission clearance:
 2. Activate the workflow only in the canonical repository after reviewing its
    pinned checkout action, runner/Xcode availability and `contents: write` scope.
    It consumes committed prepared resources, not installed viewer dependencies.
-3. `bash standalone/scripts/release.sh OUTPUT_DIRECTORY` requires a clean tree
-   (including untracked files), the exact canonical fetch AND push origin, a
-   successful authenticated release listing and remote-tag query, and no existing
-   local/remote tag or release. It builds, checks the checksum, creates/pushes
-   `vVERSION` to the explicit canonical HTTPS URL. It leaves publication to the
-   authorized tag workflow, avoiding a race between local and CI publishers.
-   Without an active workflow, use the next step explicitly to publish.
-   `gh` and authenticated Git push access are prerequisites.
-4. For a deliberate retry, `--existing-tag OUTPUT_DIRECTORY` requires both local
-   and remote tags to resolve to HEAD, then creates/uploads the release. The
-   workflow uses this mode on tag pushes; do not run a manual publisher
-   concurrently with it.
+3. `bash standalone/scripts/release.sh` requires a clean tree (including
+   untracked files), the exact canonical fetch AND push origin, a successful
+   authenticated release listing and remote-tag query, and no existing
+   local/remote tag or release. It creates and pushes `vVERSION` to the explicit
+   canonical HTTPS URL; it builds and publishes nothing itself. The tag push
+   triggers `release.yml`, which verifies the tag matches `Version.xcconfig`,
+   builds the universal app and attaches the zip, checksum and disk image.
+   `--verify-only` prints the tag without mutating anything. `gh` and
+   authenticated Git push access are prerequisites.
+4. For a deliberate retry, `bash standalone/scripts/release.sh --retry` requires
+   an existing remote `vVERSION` tag and, if present locally, a local tag pointing
+   at the same commit. It re-runs `release.yml` for that tag with `gh workflow run`;
+   it never moves, replaces or deletes a tag, and never publishes locally.
    Successful paginated API listings distinguish a missing release from a failed
-   authentication/network request. Upload uses `--clobber`: same-named assets are
-   deleted before replacement and an upload failure can leave an asset absent.
-   Errors stop the script; partial publication/tag state is not silently undone.
-   Fix the cause and retry with a fresh output directory.
+   authentication/network request. The workflow reuses an existing release and
+   uses `--clobber` for its assets. Errors stop the script; fix the cause and
+   retry with `--retry`.
 5. Download the real published zip, verify its SHA-256 against the generated
    checksum, replace the cask placeholder with that digest, and verify its
    version-pinned URL and minimum macOS before separately publishing a tap.

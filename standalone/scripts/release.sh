@@ -3,6 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPOSITORY="mhiqrambg/pdf-preview-ai"
 DESTINATION="https://github.com/$REPOSITORY.git"
+WORKFLOW="release.yml"
 die() { echo "Error: $*" >&2; exit 1; }
 read_version() {
     local values
@@ -17,7 +18,7 @@ def setting(key, pattern):
 print(setting("MARKETING_VERSION",r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"))
 print(setting("CURRENT_PROJECT_VERSION",r"[1-9][0-9]*"))
 PY
-)" || die "Invalid Version.xcconfig"
+    )" || die "Invalid Version.xcconfig"
     VERSION="${values%%$'\n'*}"
     BUILD="${values#*$'\n'}"
     TAG="v$VERSION"
@@ -52,13 +53,13 @@ query_release() {
     local tags
     # A successful paginated list distinguishes absence from auth/network errors.
     tags="$(gh api --hostname github.com "repos/$REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name')" ||
-        die "Cannot query releases (authentication/network failure); nothing deleted or published"
+        die "Cannot query releases (authentication/network failure); nothing created or published"
     RELEASE_EXISTS=0
     if grep -Fxq "$TAG" <<< "$tags"; then RELEASE_EXISTS=1; fi
 }
 query_tags() {
     REMOTE_TAG="$(git -C "$ROOT" ls-remote --tags "$DESTINATION" "refs/tags/$TAG" "refs/tags/$TAG^{}")" ||
-        die "Cannot query remote tags; nothing deleted or published"
+        die "Cannot query remote tags; nothing created, pushed or deleted"
     LOCAL_TAG=0
     if git -C "$ROOT" show-ref --verify --quiet "refs/tags/$TAG"; then
         LOCAL_TAG=1
@@ -66,6 +67,9 @@ query_tags() {
         local code=$?
         [[ "$code" == 1 ]] || die "Cannot query local tags"
     fi
+}
+tag_commit() {
+    awk '$2 !~ /\^\{\}$/ {base=$1} $2 ~ /\^\{\}$/ {peeled=$1} END {print (peeled ? peeled : base)}' <<< "$1"
 }
 verify_checksum() {
     python3 - "$1/PDF-Preview-ai.zip" "$1/PDF-Preview-ai.zip.sha256" <<'PY'
@@ -84,39 +88,42 @@ print("Verified SHA-256: "+match[1])
 PY
 }
 release_main() {
-    local existing=0 output head remote_commit
-    if [[ "${1:-}" == --existing-tag ]]; then existing=1; shift; fi
-    [[ $# == 1 ]] || die "Usage: release.sh [--existing-tag] OUTPUT_DIRECTORY"
-    output="$1"
+    local mode=release arg
+    for arg in "$@"; do
+        case "$arg" in
+            --verify-only) [[ "$mode" == release ]] || die "Usage: release.sh [--verify-only | --retry]"; mode=verify ;;
+            --retry) [[ "$mode" == release ]] || die "Usage: release.sh [--verify-only | --retry]"; mode=retry ;;
+            *) die "Usage: release.sh [--verify-only | --retry]" ;;
+        esac
+    done
     read_version
     require_clean
     check_destination
     query_release
     query_tags
-    if [[ "$existing" == 0 ]]; then
-        [[ "$LOCAL_TAG" == 0 && -z "$REMOTE_TAG" && "$RELEASE_EXISTS" == 0 ]] || die "$TAG already exists; use --existing-tag only for an intentional retry"
-    else
-        [[ -n "$REMOTE_TAG" && "$LOCAL_TAG" == 1 ]] || die "Retry requires an existing local and remote $TAG"
-        head="$(git -C "$ROOT" rev-parse HEAD)"
-        [[ "$(git -C "$ROOT" rev-list -n 1 "$TAG")" == "$head" ]] || die "Tag does not match HEAD"
-        remote_commit="$(awk '$2 !~ /\^\{\}$/ {base=$1} $2 ~ /\^\{\}$/ {peeled=$1} END {print (peeled ? peeled : base)}' <<< "$REMOTE_TAG")"
-        [[ "$remote_commit" == "$head" ]] || die "Remote tag does not match HEAD"
-    fi
-    bash "$ROOT/scripts/archive.sh" "$output"
-    verify_checksum "$output"
-    # Recheck after the build so edits during packaging cannot slip through.
-    require_clean
-    if [[ "$existing" == 0 ]]; then
-        git -C "$ROOT" tag "$TAG"
-        git -C "$ROOT" push "$DESTINATION" "refs/tags/$TAG:refs/tags/$TAG"
-        echo "Pushed $TAG. The authorized workflow (or --existing-tag with a fresh output directory) must publish its assets."
+    # The tag, not the local tree, is the release identity the workflow builds.
+    if [[ "$mode" == retry ]]; then
+        [[ -n "$REMOTE_TAG" ]] || die "$TAG does not exist on the remote; publish it with a plain release.sh run"
+        if [[ "$LOCAL_TAG" == 1 ]]; then
+            [[ "$(git -C "$ROOT" rev-list -n 1 "$TAG")" == "$(tag_commit "$REMOTE_TAG")" ]] ||
+                die "Local $TAG does not match the remote tag; refusing to republish an ambiguous release"
+        fi
+        # Retry re-runs the build for the existing tag. It never moves, replaces or deletes it.
+        gh workflow run "$WORKFLOW" --repo "github.com/$REPOSITORY" --ref "$TAG" -f "tag=$TAG" ||
+            die "Cannot start $WORKFLOW for $TAG; the tag and release were not modified"
+        echo "Retrying $TAG via $WORKFLOW. Its build publishes the assets; nothing was pushed or deleted."
         return
     fi
-    if [[ "$RELEASE_EXISTS" == 0 ]]; then
-        gh release create "$TAG" --repo "github.com/$REPOSITORY" --verify-tag --title "PDF Preview $VERSION" --notes "Unsigned macOS build. See standalone/README.md for installation and limitations."
+    [[ "$LOCAL_TAG" == 0 && -z "$REMOTE_TAG" && "$RELEASE_EXISTS" == 0 ]] ||
+        die "$TAG already exists (local tag, remote tag or release); use --retry for an intentional republish"
+    if [[ "$mode" == verify ]]; then
+        echo "$TAG"
+        echo "Would tag $TAG and push it to $DESTINATION; the release workflow publishes the assets."
+        return
     fi
-    # Intentional retry replaces same-named assets. A failed upload is fatal.
-    gh release upload "$TAG" "$output/PDF-Preview-ai.zip" "$output/PDF-Preview-ai.zip.sha256" --repo "github.com/$REPOSITORY" --clobber
-    echo "Published $TAG to github.com/$REPOSITORY"
+    git -C "$ROOT" tag "$TAG"
+    # Explicit non-forced refspec: an existing remote tag is never overwritten.
+    git -C "$ROOT" push "$DESTINATION" "refs/tags/$TAG:refs/tags/$TAG"
+    echo "Pushed $TAG. $WORKFLOW builds and attaches the release assets; this script publishes none."
 }
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then release_main "$@"; fi

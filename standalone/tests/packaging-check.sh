@@ -42,11 +42,11 @@ elif a[:2]==["remote","get-url"]:
     if (mode=="multi-push" and push) or (mode=="multi-fetch" and not push): print(url)
 elif a[:1]==["ls-remote"]:
     if mode=="git-network": sys.exit(128)
-    if mode in ("remote-tag","existing","retry-missing","upload-fail","rollback-present","delete-fail","tag-mismatch") or (mode.startswith("rewrite-") and os.getenv("PACKAGING_SCRIPT")=="rollback-release"):
+    if mode in ("remote-tag","existing","retry-ok","retry-workflow-fail","upload-fail","rollback-present","delete-fail","tag-mismatch") or (mode.startswith("rewrite-") and os.getenv("PACKAGING_SCRIPT")=="rollback-release"):
         print("a"*40+"\trefs/tags/v0.0.1")
 elif a[:1]==["show-ref"]:
     if mode=="local-query-fail": sys.exit(128)
-    sys.exit(0 if mode in ("local-tag","existing","retry-missing","upload-fail","rollback-present","delete-fail","tag-mismatch") or (mode.startswith("rewrite-") and os.getenv("PACKAGING_SCRIPT")=="rollback-release") else 1)
+    sys.exit(0 if mode in ("local-tag","existing","upload-fail","rollback-present","delete-fail","tag-mismatch") or (mode.startswith("rewrite-") and os.getenv("PACKAGING_SCRIPT")=="rollback-release") else 1)
 elif a[:1]==["rev-parse"]: print("a"*40)
 elif a[:1]==["rev-list"]: print(("b" if mode=="tag-mismatch" else "a")*40)
 elif a[:1] in (["tag"],["push"]):
@@ -65,6 +65,9 @@ elif a[:1]==["release"]:
     with open(os.environ["MUTATIONS"],"a") as f: f.write("gh "+" ".join(a)+"\n")
     if mode=="upload-fail" and a[1]=="upload": sys.exit(1)
     if mode=="delete-fail" and a[1]=="delete": sys.exit(1)
+elif a[:1]==["workflow"]:
+    with open(os.environ["MUTATIONS"],"a") as f: f.write("gh "+" ".join(a)+"\n")
+    if mode=="retry-workflow-fail" and a[1]=="run": sys.exit(1)
 else: sys.exit(99)
 PY
 cat > "$WORK/bin/xcodebuild" <<'PY'
@@ -140,7 +143,7 @@ SH
     if [[ "$expected" == fail && "$code" == 0 ]] || [[ "$expected" == pass && "$code" != 0 ]]; then
         cat "$WORK/result"; echo "FAIL: $script/$mode ($code)"; exit 1
     fi
-    if [[ "$expected" == fail && "$mode" != upload-fail && "$mode" != delete-fail && -s "$MUTATIONS" ]]; then
+    if [[ "$expected" == fail && "$mode" != upload-fail && "$mode" != delete-fail && "$mode" != retry-workflow-fail && -s "$MUTATIONS" ]]; then
         cat "$MUTATIONS"; echo "FAIL: mutation before validation: $mode"; exit 1
     fi
     if [[ "$mode" == rewrite-* ]]; then
@@ -154,14 +157,22 @@ SH
     if [[ "$mode" == delete-fail ]] && grep -q '^git ' "$MUTATIONS"; then
         echo "FAIL: tag deletion after release deletion failed"; exit 1
     fi
-    if [[ "$mode" == release-new ]] && grep -q '^gh release ' "$MUTATIONS"; then
+    if [[ "$mode" == release-new ]] && grep -q '^gh ' "$MUTATIONS"; then
         echo "FAIL: local tag helper races the tag-triggered publisher"; exit 1
     fi
-    if [[ "$mode" == retry-missing ]]; then
-        grep -q '^gh release create ' "$MUTATIONS" || { echo "FAIL: absent release not created"; exit 1; }
-        grep -q '^gh release upload ' "$MUTATIONS" || { echo "FAIL: assets not uploaded"; exit 1; }
+    if [[ "$mode" == verify-only && -s "$MUTATIONS" ]]; then
+        echo "FAIL: verify-only mutated state"; cat "$MUTATIONS"; exit 1
     fi
-    if [[ "$expected" == pass && "$script" != archive && "$mode" != rollback-absent ]]; then
+    if [[ "$mode" == retry-ok ]]; then
+        grep -q '^gh workflow run release.yml ' "$MUTATIONS" &&
+            grep -q -- '--ref v0.0.1' "$MUTATIONS" &&
+            grep -q -- '-f tag=v0.0.1' "$MUTATIONS" ||
+            { echo "FAIL: retry did not dispatch the release workflow with the tag"; cat "$MUTATIONS"; exit 1; }
+        if grep -q '^git ' "$MUTATIONS" || grep -q '^gh release ' "$MUTATIONS"; then
+            echo "FAIL: retry moved a tag or published locally"; cat "$MUTATIONS"; exit 1
+        fi
+    fi
+    if [[ "$expected" == pass && "$script" != archive && "$mode" != rollback-absent && "$mode" != verify-only ]]; then
         [[ -s "$MUTATIONS" ]] || { echo "FAIL: expected mutation not reached"; exit 1; }
         if grep '^git push ' "$MUTATIONS" | grep -v 'https://github.com/mhiqrambg/pdf-preview-ai.git'; then
             echo "FAIL: noncanonical push"; exit 1
@@ -176,15 +187,16 @@ for mode in absent-app stale no-executable one-architecture missing-notice corru
 done
 run_case archive-ok archive pass "$OUT/good"
 run_case duplicate-output archive fail "$OUT/good"
-for mode in dirty untracked wrong-fetch wrong-push lookalike suffix multi-push multi-fetch network git-network local-query-fail local-tag remote-tag release-only malformed-version missing-checksum bad-checksum zero-checksum checksum-mismatch; do
+for mode in dirty untracked wrong-fetch wrong-push lookalike suffix multi-push multi-fetch network git-network local-query-fail local-tag remote-tag release-only malformed-version existing; do
     run_case "$mode" release fail "$OUT/$mode"
 done
-run_case release-new release pass "$OUT/new"
-run_case ssh release pass "$OUT/ssh"
-run_case existing release pass --existing-tag "$OUT/retry"
-run_case retry-missing release pass --existing-tag "$OUT/retry-missing"
-run_case upload-fail release fail --existing-tag "$OUT/upload-fail"
-run_case tag-mismatch release fail --existing-tag "$OUT/tag-mismatch"
+run_case verify-only release pass --verify-only
+run_case release-new release pass
+run_case ssh release pass
+run_case retry-ok release pass --retry
+run_case retry-missing release fail --retry
+run_case retry-workflow-fail release fail --retry
+run_case tag-mismatch release fail --retry
 for mode in dirty untracked wrong-fetch wrong-push lookalike suffix multi-push multi-fetch network git-network local-query-fail; do
     run_case "$mode" rollback-release fail 0.0.1 --yes
 done
@@ -196,7 +208,7 @@ run_case release-only rollback-release pass 0.0.1 --yes
 run_case delete-fail rollback-release fail 0.0.1 --yes
 run_case malformed-rollback rollback-release fail nope --yes
 for mode in rewrite-local rewrite-local-push rewrite-global rewrite-global-push rewrite-included rewrite-included-push config-query-fail; do
-    run_case "$mode" release fail "$OUT/$mode"
+    run_case "$mode" release fail
     run_case "$mode" rollback-release fail 0.0.1 --yes
 done
 ruby - "$ROOT/distribution/pdf-preview-ai.rb" <<'RUBY'
