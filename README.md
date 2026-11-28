@@ -30,19 +30,22 @@ Requires macOS 15 or later on Apple Silicon or Intel.
 1. Open the [latest release](https://github.com/mhiqrambg/pdf-preview-ai/releases/latest).
 2. Download `PDF-Preview-ai.dmg`.
 3. Open the disk image and drag **PDF Preview** into **Applications**.
-4. Open **PDF Preview** from **Applications**.
-
-The app is unsigned and not notarized. On first launch macOS may warn that it
-cannot verify the developer. Open it once with **Finder → right-click → Open**,
-or clear the quarantine flag:
+4. Remove the quarantine flag before opening it, because the app is unsigned and not notarized:
 
 ```sh
-xattr -cr "/Applications/PDF Preview.app"
+xattr -dr com.apple.quarantine "/Applications/PDF Preview.app"
 ```
 
-A zip download is also available: get `PDF-Preview-ai.zip`, unzip it, and move
-`PDF Preview.app` to Applications. To check the download, compare it with the
-published checksum:
+5. Open **PDF Preview** from **Applications**.
+
+If you skip step 4, macOS 15 blocks the first launch. You can still allow it:
+open **System Settings → Privacy & Security**, scroll to **Security**, and click
+**Open Anyway** next to the blocked PDF Preview prompt, then confirm. The
+right-click **Open** shortcut from older macOS versions no longer works.
+
+A zip download is also available: get `PDF-Preview-ai.zip`, unzip it, move
+`PDF Preview.app` to Applications, and run the same `xattr` command before
+opening it. To check the download, compare it with the published checksum:
 
 ```sh
 shasum -a 256 -c PDF-Preview-ai.zip.sha256
