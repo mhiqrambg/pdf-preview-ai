@@ -25,7 +25,32 @@
 
 ## Installation
 
-Download `PDF-Preview-ai.dmg` (or `PDF-Preview-ai.zip`) from the [Releases](https://github.com/mhiqrambg/pdf-preview-ai/releases) page, open the disk image, drag **PDF Preview** to Applications, or [install with Homebrew](#releasing).
+Requires macOS 15 or later on Apple Silicon or Intel.
+
+1. Open the [latest release](https://github.com/mhiqrambg/pdf-preview-ai/releases/latest).
+2. Download `PDF-Preview-ai.dmg`.
+3. Open the disk image and drag **PDF Preview** into **Applications**.
+4. Open **PDF Preview** from **Applications**.
+
+The app is unsigned and not notarized. On first launch macOS may warn that it
+cannot verify the developer. Open it once with **Finder → right-click → Open**,
+or clear the quarantine flag:
+
+```sh
+xattr -cr "/Applications/PDF Preview.app"
+```
+
+A zip download is also available: get `PDF-Preview-ai.zip`, unzip it, and move
+`PDF Preview.app` to Applications. To check the download, compare it with the
+published checksum:
+
+```sh
+shasum -a 256 -c PDF-Preview-ai.zip.sha256
+```
+
+Homebrew is not available yet. The cask in
+`standalone/distribution/pdf-preview-ai.rb` is a publication template with a
+placeholder checksum, and no tap is published. Use the download above.
 
 ## Features
 
@@ -138,7 +163,7 @@ docs/                          Design, provenance, and app icon
 
 Releases are built by **GitHub Actions**. There is no signing, notarization, or
 auto-update service: the assets are an unsigned `.app` zip and a `.dmg` attached to a
-GitHub release, and Homebrew installs the zip with a cask.
+GitHub release. A Homebrew cask template exists, but no tap is published yet.
 
 To prepare a release, update both `MARKETING_VERSION` and
 `CURRENT_PROJECT_VERSION` in `standalone/Version.xcconfig` and add the matching
@@ -159,17 +184,8 @@ binary carries both `arm64` and `x86_64`, so it runs on Apple Silicon and Intel
 Macs on macOS 15 or later; the workflow fails if either slice is missing.
 
 The Homebrew cask in `standalone/distribution/pdf-preview-ai.rb` is a template,
-not yet ready to install. After publishing the release, replace its placeholder
-checksum with the SHA-256 of the published zip and publish the cask in your tap.
-Then install with:
-
-```sh
-brew tap <TAP-NAME>
-brew install --cask pdf-preview-ai
-```
-
-macOS may warn that an unsigned app is from an unidentified developer. Users
-can open it once from Finder → Open, or run `xattr -cr "/Applications/PDF Preview.app"`.
+not installable yet: it carries a placeholder checksum and no tap is published.
+Until then, install from the release download above.
 
 ### Contributing
 
