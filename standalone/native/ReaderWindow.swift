@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import WebKit
 import PDFKit
 
@@ -103,6 +104,10 @@ import PDFKit
         url.path = "/index.html"
         url.queryItems = [URLQueryItem(name: "name", value: document?.url.lastPathComponent ?? ""),
                           URLQueryItem(name: "lang", value: Language.system)]
+        if let document {
+            let digest = SHA256.hash(data: document.data).map { String(format: "%02x", $0) }.joined()
+            url.queryItems?.append(URLQueryItem(name: "documentKey", value: digest))
+        }
         webView.load(URLRequest(url: url.url!))
     }
 
