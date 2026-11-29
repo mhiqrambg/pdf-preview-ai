@@ -626,4 +626,45 @@ describe("AnnotationController markup", () => {
     );
     controller.destroy();
   });
+
+  it("guards note deletion behind a confirm step", () => {
+    const store = makeStore();
+    store.upsert({ id: "one", page: 1, type: "note", x: 100, y: 200, text: "First" });
+    const { root, controller } = harness(store);
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    controller.mountPage(1, shell, fakeViewport(1));
+
+    shell.querySelector<HTMLButtonElement>(".annotation-note")?.click();
+    const remove = document.querySelector<HTMLButtonElement>(
+      ".annotation-editor-actions .danger-ghost",
+    );
+    expect(remove).not.toBeNull();
+    remove?.click();
+
+    // First click only arms the destructive action.
+    expect(document.querySelector(".annotation-editor")).not.toBeNull();
+    expect(store.read()).toHaveLength(1);
+    expect(remove?.classList.contains("armed")).toBe(true);
+
+    remove?.click();
+    expect(document.querySelector(".annotation-editor")).toBeNull();
+    expect(store.read()).toEqual([]);
+    controller.destroy();
+  });
+
+  it("closes a clean note draft from the header close button", () => {
+    const store = makeStore();
+    store.upsert({ id: "one", page: 1, type: "note", x: 100, y: 200, text: "First" });
+    const { root, controller } = harness(store);
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    controller.mountPage(1, shell, fakeViewport(1));
+
+    shell.querySelector<HTMLButtonElement>(".annotation-note")?.click();
+    expect(document.querySelector(".annotation-editor")).not.toBeNull();
+    document.querySelector<HTMLButtonElement>(".annotation-editor-close")?.click();
+
+    expect(document.querySelector(".annotation-editor")).toBeNull();
+    expect(store.read()).toHaveLength(1);
+    controller.destroy();
+  });
 });

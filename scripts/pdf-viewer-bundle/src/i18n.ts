@@ -158,6 +158,8 @@ const strings = {
   "annotations.noteEditor": { en: "Note", id: "Catatan" },
   "annotations.notePlaceholder": { en: "Write a note…", id: "Tulis catatan…" },
   "annotations.deleteNote": { en: "Delete note", id: "Hapus catatan" },
+  "annotations.confirmDelete": { en: "Confirm delete", id: "Konfirmasi hapus" },
+  "annotations.closeNote": { en: "Close note", id: "Tutup catatan" },
   "annotations.readFailed": {
     en: "Annotations could not be loaded.",
     id: "Anotasi tidak dapat dimuat.",

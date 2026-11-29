@@ -75,27 +75,52 @@
 
 .annotation-note {
   position: absolute;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--surface-raised);
   border-radius: 50%;
   background: var(--accent);
   color: #fff;
   transform: translate(-50%, -50%);
   z-index: 2;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 28%);
+  cursor: pointer;
+  animation: annotation-note-in 160ms ease-out;
 }
 
-.annotation-note::after {
-  content: "";
+.annotation-note svg {
   display: block;
-  width: 6px;
-  height: 6px;
-  margin: auto;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.9;
+}
+
+.annotation-note:hover {
+  transform: translate(-50%, -50%) scale(1.1);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 32%);
+}
+
+.annotation-note:active {
+  transform: translate(-50%, -50%) scale(0.94);
+}
+
+.annotation-note:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.annotation-note[data-open="true"] {
+  transform: translate(-50%, -50%) scale(1.1);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@keyframes annotation-note-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
 }
 
 .annotation-delete {
@@ -127,27 +152,102 @@
 
 .annotation-editor {
   position: fixed;
-  display: grid;
-  gap: var(--space-1);
-  width: 268px;
-  padding: var(--space-2);
+  width: min(300px, calc(100vw - 16px));
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
   color: var(--text);
   box-shadow: var(--shadow);
   z-index: 30;
+  overflow: hidden;
+}
+
+.annotation-editor-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) var(--space-1);
+}
+
+.annotation-editor-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
 }
 
 .annotation-editor-heading {
-  font-size: 12px;
-  color: var(--muted);
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-editor-heading::after {
+  content: "";
+  display: none;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: var(--space-1);
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: baseline;
+}
+
+.annotation-editor[data-dirty="true"] .annotation-editor-heading::after {
+  display: inline-block;
+}
+
+.annotation-editor-page {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--surface-muted);
+  border-radius: 999px;
+  padding: 1px 8px;
+  line-height: 1.5;
+}
+
+.annotation-editor-close {
+  margin-inline-start: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.annotation-editor-close:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.annotation-editor-close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .annotation-editor-text {
-  width: 100%;
-  min-height: 72px;
+  display: block;
+  width: calc(100% - var(--space-2) * 2);
+  min-height: 64px;
+  max-height: 32vh;
+  margin: 0 var(--space-2);
   resize: vertical;
   padding: var(--space-2);
   border: 1px solid var(--border);
@@ -155,37 +255,104 @@
   background: var(--surface);
   color: var(--text);
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.5;
+}
+
+.annotation-editor-text::placeholder {
+  color: var(--muted);
 }
 
 .annotation-editor-text:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: 2px solid color-mix(in srgb, var(--focus) 55%, transparent);
+  outline-offset: 0;
+  border-color: var(--focus);
 }
 
 .annotation-editor-error {
-  margin: 0;
+  margin: var(--space-1) var(--space-2) 0;
   color: var(--danger);
   font-size: 12px;
 }
 
 .annotation-editor-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   gap: var(--space-1);
+  padding: var(--space-2);
 }
 
 .annotation-editor-actions button {
-  padding: 4px 10px;
+  min-height: 28px;
+  padding: 5px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-raised);
   color: var(--text);
   font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.annotation-editor-actions button:hover {
+  background: var(--surface-muted);
+}
+
+.annotation-editor-actions button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.annotation-editor-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .annotation-editor-actions button.primary {
+  margin-inline-start: auto;
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+  font-weight: 600;
+}
+
+.annotation-editor-actions button.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.annotation-editor-actions button.danger-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--danger);
+  padding-inline: var(--space-2);
+}
+
+.annotation-editor-actions button.danger-ghost:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+.annotation-editor-actions button.danger-ghost.armed {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+@media (max-width: 480px) {
+  .annotation-editor-actions {
+    flex-wrap: wrap;
+  }
+  .annotation-editor-actions button.primary {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .annotation-note {
+    animation: none;
+  }
 }

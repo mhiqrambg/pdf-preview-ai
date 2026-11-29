@@ -133,6 +133,16 @@ function toViewportPoint(viewport: PageViewport, point: Point): [number, number]
   return viewport.convertToViewportPoint(point.x, point.y) as [number, number];
 }
 
+function escapeAnnotationId(id: string): string {
+  // jsdom (and older WebKit) has no CSS.escape; ids are generated
+  // alphanumeric, so a quote/backslash escape is a safe fallback.
+  const css = (globalThis as unknown as { CSS?: { escape?: (value: string) => string } }).CSS;
+  if (typeof css?.escape === "function") {
+    return css.escape(id);
+  }
+  return id.replace(/["\\]/g, "\\$&");
+}
+
 type Mode = "note" | "ink" | "erase";
 
 interface PageEntry {
@@ -149,8 +159,10 @@ interface NoteEditor {
   save: HTMLButtonElement;
   remove: HTMLButtonElement;
   cancel: HTMLButtonElement;
+  close: HTMLButtonElement;
   annotation: NoteAnnotation;
   isNew: boolean;
+  opener: Element | null;
 }
 
 interface InkStroke {
@@ -163,6 +175,16 @@ interface InkStroke {
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MIN_STROKE_LENGTH = 3;
 const MIN_POINT_GAP = 0.5;
+
+// Inline outline icons in the project's ios7 spirit (1.5px stroke,
+// currentColor). The Icons8 catalog picks for this surface are
+// note/12581, save/18765, trash/1942 and delete-sign/46 in pack "ios7"
+// (see icons8.json); the account has no SVG download allowance, and remote
+// PNGs would break the offline sandboxed viewer and ignore the theme, so
+// these minimal strokes stand in with the same metaphors.
+const NOTE_ICON = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h6l2.5 2.5v8.5h-8.5z"/><path d="M10 2.5v2.5h2.5M6 8h4M6 10.5h4"/></svg>';
+const CLOSE_ICON = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+const TRASH_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M6.5 4V2.8c0-.4.3-.8.8-.8h1.4c.4 0 .8.4.8.8V4M4 4l.7 9.2c0 .5.4.8.9.8h4.8c.5 0 .9-.3.9-.8L12 4M6.5 7v4M9.5 7v4"/></svg>';
 
 export class AnnotationController {
   private readonly pages = new Map<number, PageEntry>();
@@ -289,8 +311,29 @@ export class AnnotationController {
       editor.textarea.setAttribute("aria-label", t("annotations.noteEditor"));
       editor.textarea.placeholder = t("annotations.notePlaceholder");
       editor.save.textContent = t("settings.save");
-      editor.remove.textContent = t("annotations.deleteNote");
+      const removeLabel = editor.remove.querySelector("span");
+      if (removeLabel !== null) {
+        removeLabel.textContent = t(
+          editor.element.dataset.armed === "true"
+            ? "annotations.confirmDelete"
+            : "annotations.deleteNote",
+        );
+      }
+      editor.remove.setAttribute(
+        "aria-label",
+        t(
+          editor.element.dataset.armed === "true"
+            ? "annotations.confirmDelete"
+            : "annotations.deleteNote",
+        ),
+      );
       editor.cancel.textContent = t("settings.cancel");
+      editor.close.setAttribute("aria-label", t("annotations.closeNote"));
+      editor.close.title = t("annotations.closeNote");
+      const page = editor.element.querySelector(".annotation-editor-page");
+      if (page !== null) {
+        page.textContent = t("notes.page", { page: editor.annotation.page });
+      }
     }
   }
 
@@ -431,6 +474,12 @@ export class AnnotationController {
       return;
     }
     if (this.editor !== null) {
+      // A Delete confirmation is reversible: Escape disarms it and keeps
+      // the draft instead of closing anything.
+      if (this.editor.element.dataset.armed === "true") {
+        this.disarmDelete(this.editor);
+        return;
+      }
       // Escape must not silently throw away typed text; Cancel is explicit.
       if (!this.editorIsDirty(this.editor)) {
         this.closeEditor();
@@ -663,6 +712,7 @@ export class AnnotationController {
         marker.classList.add("annotation-note");
         marker.dataset.annotationId = annotation.id;
         marker.setAttribute("aria-label", t("annotations.openNote", { page: annotation.page }));
+        marker.innerHTML = NOTE_ICON;
         const [x, y] = toViewportPoint(entry.viewport, annotation);
         marker.style.left = `${x}px`;
         marker.style.top = `${y}px`;
@@ -779,14 +829,36 @@ export class AnnotationController {
     }
     window.getSelection()?.removeAllRanges();
 
+    const opener = document.activeElement instanceof Element ? document.activeElement : null;
+
     const element = document.createElement("section");
     element.className = "annotation-editor";
     element.setAttribute("role", "dialog");
     element.setAttribute("aria-label", t("annotations.noteEditor"));
 
+    const header = document.createElement("div");
+    header.className = "annotation-editor-header";
+
+    const icon = document.createElement("span");
+    icon.className = "annotation-editor-icon";
+    icon.innerHTML = NOTE_ICON;
+
     const heading = document.createElement("strong");
     heading.className = "annotation-editor-heading";
     heading.textContent = t("annotations.noteEditor");
+
+    const page = document.createElement("span");
+    page.className = "annotation-editor-page";
+    page.textContent = t("notes.page", { page: annotation.page });
+
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "annotation-editor-close";
+    close.setAttribute("aria-label", t("annotations.closeNote"));
+    close.title = t("annotations.closeNote");
+    close.innerHTML = CLOSE_ICON;
+
+    header.append(icon, heading, page, close);
 
     const textarea = document.createElement("textarea");
     textarea.className = "annotation-editor-text";
@@ -810,21 +882,28 @@ export class AnnotationController {
 
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.textContent = t("annotations.deleteNote");
+    remove.className = "danger-ghost";
+    remove.innerHTML = `${TRASH_ICON}<span></span>`;
+    (remove.querySelector("span") as HTMLSpanElement).textContent =
+      t("annotations.deleteNote");
+    remove.setAttribute("aria-label", t("annotations.deleteNote"));
     remove.hidden = isNew;
 
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.textContent = t("settings.cancel");
 
-    actions.append(save, remove, cancel);
-    element.append(heading, textarea, error, actions);
+    actions.append(remove, cancel, save);
+    element.append(header, textarea, error, actions);
     document.body.append(element);
 
-    const width = 268;
-    const height = 190;
-    element.style.left = `${Math.min(Math.max(8, at.x), window.innerWidth - width - 8)}px`;
-    element.style.top = `${Math.min(Math.max(8, at.y), window.innerHeight - height - 8)}px`;
+    // Clamp with the real size so the redesign never pushes the editor
+    // off-screen on small viewports.
+    const bounds = element.getBoundingClientRect();
+    const width = bounds.width || 300;
+    const height = bounds.height || 220;
+    element.style.left = `${Math.min(Math.max(8, at.x), Math.max(8, window.innerWidth - width - 8))}px`;
+    element.style.top = `${Math.min(Math.max(8, at.y), Math.max(8, window.innerHeight - height - 8))}px`;
 
     this.editor = {
       element,
@@ -834,13 +913,22 @@ export class AnnotationController {
       save,
       remove,
       cancel,
+      close,
       annotation,
       isNew,
+      opener,
     };
 
+    textarea.addEventListener("input", () => {
+      element.dataset.dirty = String(textarea.value !== annotation.text);
+    });
     save.addEventListener("click", () => this.saveNote());
     remove.addEventListener("click", () => this.deleteNote());
     cancel.addEventListener("click", () => this.closeEditor());
+    close.addEventListener("click", () => this.closeEditor());
+    document
+      .querySelector(`.annotation-note[data-annotation-id="${escapeAnnotationId(annotation.id)}"]`)
+      ?.setAttribute("data-open", "true");
     textarea.focus();
   }
 
@@ -849,11 +937,14 @@ export class AnnotationController {
     if (editor === null) {
       return;
     }
+    const id = editor.annotation.id;
     const text = editor.textarea.value.trim();
+    editor.save.setAttribute("aria-busy", "true");
+    editor.save.disabled = true;
     try {
       if (text.length === 0) {
         if (!editor.isNew) {
-          this.store.remove(editor.annotation.id);
+          this.store.remove(id);
         }
       } else {
         this.store.upsert({ ...editor.annotation, text });
@@ -862,8 +953,14 @@ export class AnnotationController {
       this.closeEditor();
       this.clearStatus();
       this.refreshPage(page);
+      // Success feedback: the marker for the saved note appears pulsing.
+      document
+        .querySelector<HTMLElement>(`.annotation-note[data-annotation-id="${escapeAnnotationId(id)}"]`)
+        ?.focus({ preventScroll: true });
     } catch {
       // Keep the editor and its draft so the text can be retried.
+      editor.save.removeAttribute("aria-busy");
+      editor.save.disabled = false;
       editor.error.textContent = t("annotations.saveFailed");
       editor.error.hidden = false;
       this.showStatus(t("annotations.saveFailed"));
@@ -875,21 +972,57 @@ export class AnnotationController {
     if (editor === null) {
       return;
     }
+    // Destructive actions are guarded: the first click arms the button.
+    if (editor.element.dataset.armed !== "true") {
+      editor.element.dataset.armed = "true";
+      editor.remove.classList.add("armed");
+      const label = editor.remove.querySelector("span");
+      if (label !== null) {
+        label.textContent = t("annotations.confirmDelete");
+      }
+      editor.remove.setAttribute("aria-label", t("annotations.confirmDelete"));
+      editor.remove.focus();
+      return;
+    }
     try {
+      const opener = editor.opener;
       this.store.remove(editor.annotation.id);
       const page = editor.annotation.page;
       this.closeEditor();
       this.clearStatus();
       this.refreshPage(page);
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
     } catch {
       editor.error.textContent = t("annotations.deleteFailed");
       editor.error.hidden = false;
     }
   }
 
+  private disarmDelete(editor: NoteEditor): void {
+    delete editor.element.dataset.armed;
+    editor.remove.classList.remove("armed");
+    const label = editor.remove.querySelector("span");
+    if (label !== null) {
+      label.textContent = t("annotations.deleteNote");
+    }
+    editor.remove.setAttribute("aria-label", t("annotations.deleteNote"));
+  }
+
   private closeEditor(): void {
-    this.editor?.element.remove();
+    const editor = this.editor;
+    if (editor === null) {
+      return;
+    }
+    document
+      .querySelector(`.annotation-note[data-annotation-id="${escapeAnnotationId(editor.annotation.id)}"]`)
+      ?.removeAttribute("data-open");
+    editor.element.remove();
     this.editor = null;
+    if (editor.opener instanceof HTMLElement && editor.opener.isConnected) {
+      editor.opener.focus({ preventScroll: true });
+    }
   }
 
   private editorIsDirty(editor: NoteEditor): boolean {

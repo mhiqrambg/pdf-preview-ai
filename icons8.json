@@ -8,7 +8,10 @@
       "pdf": { "id": "299", "commonName": "pdf" },
       "visible": { "id": "986", "commonName": "visible" },
       "invisible": { "id": "988", "commonName": "invisible" },
-      "trash": { "id": "1942", "commonName": "trash" }
+      "trash": { "id": "1942", "commonName": "trash" },
+      "note": { "id": "12581", "commonName": "note" },
+      "save": { "id": "18765", "commonName": "save" },
+      "close": { "id": "46", "commonName": "delete-sign" }
     }
   },
   "illustrations": {
