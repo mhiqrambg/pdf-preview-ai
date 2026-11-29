@@ -279,6 +279,169 @@ describe("SideNotesController", () => {
     controller.destroy();
   });
 
+  it("keeps the editor in the tab order and captures Tab selection before toolbar focus", () => {
+    const store = makeStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    type(root, "<p>Bold word</p><p>Italic word</p><p>List item</p><p>Task</p>");
+    const editor = body(root);
+    expect(editor.tabIndex).toBe(0);
+    const selection = window.getSelection()!;
+    const seen: Array<{ command: string; text: string }> = [];
+    const restore = stubExecCommand((command) => {
+      if (selection.rangeCount > 0) {
+        seen.push({ command, text: selection.getRangeAt(0).toString() });
+      }
+      return true;
+    });
+
+    for (const [format, text, command] of [
+      ["bold", "Bold word", "bold"],
+      ["italic", "Italic word", "italic"],
+      ["bullets", "List item", "insertUnorderedList"],
+    ] as const) {
+      const paragraph = Array.from(editor.querySelectorAll("p"))
+        .find((item) => item.textContent === text)!;
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+
+      const button = root.querySelector<HTMLButtonElement>(
+        `[data-side-note-format="${format}"]`,
+      )!;
+      button.focus();
+      selection.removeAllRanges();
+      editor.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      document.dispatchEvent(new Event("selectionchange"));
+      button.click();
+
+      expect(seen).toContainEqual({ command, text });
+    }
+    restore();
+    controller.destroy();
+  });
+
+  it("does not overwrite the Tab-captured range with a collapsed selectionchange", () => {
+    const store = makeStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    type(root, "<p>Bold word</p>");
+    const editor = body(root);
+    const paragraph = editor.querySelector("p")!;
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+
+    // WK can deliver a collapsed selectionchange while the toolbar takes focus.
+    const collapsed = document.createRange();
+    collapsed.selectNodeContents(paragraph);
+    collapsed.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(collapsed);
+    document.dispatchEvent(new Event("selectionchange"));
+
+    const bold = root.querySelector<HTMLButtonElement>('[data-side-note-format="bold"]')!;
+    bold.focus();
+    selection.removeAllRanges();
+    let text = "";
+    const restore = stubExecCommand((command) => {
+      if (command === "bold") {
+        text = window.getSelection()!.getRangeAt(0).toString();
+      }
+      return true;
+    });
+    bold.click();
+    restore();
+
+    expect(text).toBe("Bold word");
+    controller.destroy();
+  });
+
+  it("keeps a fresh collapsed caret for normal editing", () => {
+    const store = makeStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    type(root, "abc");
+    const editor = body(root);
+    editor.focus();
+    const textNode = editor.firstChild as Text;
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.setStart(textNode, 3);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+
+    const bold = root.querySelector<HTMLButtonElement>('[data-side-note-format="bold"]')!;
+    bold.focus();
+    selection.removeAllRanges();
+    let caret: { collapsed: boolean; offset: number } | null = null;
+    const restore = stubExecCommand((command) => {
+      if (command === "bold") {
+        const current = window.getSelection()!.getRangeAt(0);
+        caret = { collapsed: current.collapsed, offset: current.startOffset };
+      }
+      return true;
+    });
+    bold.click();
+    restore();
+
+    expect(caret).toEqual({ collapsed: true, offset: 3 });
+    controller.destroy();
+  });
+
+  it("inserts a valid checklist block after the active paragraph without deleting text", () => {
+    const store = makeStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    type(root, "<p>Task</p><p>After</p>");
+    const editor = body(root);
+    const paragraph = editor.querySelector("p")!;
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+
+    const checklist = root.querySelector<HTMLButtonElement>("[data-side-note-checklist]")!;
+    checklist.focus();
+    selection.removeAllRanges();
+    editor.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    document.dispatchEvent(new Event("selectionchange"));
+    checklist.click();
+
+    const list = editor.querySelector(":scope > ul")!;
+    expect(list).not.toBeNull();
+    expect(list.previousElementSibling).toBe(paragraph);
+    expect(editor.querySelector("p > ul")).toBeNull();
+    expect(list.querySelector(":scope > li > input[type=checkbox]")).not.toBeNull();
+    expect(editor.querySelectorAll("li")).toHaveLength(1);
+    expect(editor.textContent).toContain("Task");
+    expect(editor.textContent).toContain("After");
+
+    const saved = store.read()[0]!.body;
+    expect(saved).toContain("<ul><li><input");
+    expect(saved).not.toContain("<p><ul");
+
+    controller.destroy();
+    root.remove();
+    const reopened = mount(store);
+    reopened.root.querySelector<HTMLButtonElement>("[data-side-note-id]")!.click();
+    expect(body(reopened.root).querySelector("ul > li > input[type=checkbox]")).not.toBeNull();
+    reopened.controller.destroy();
+  });
+
   it("inserts a checklist at the caret without deleting selected text", () => {
     const store = makeStore();
     const { root, controller } = mount(store);

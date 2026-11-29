@@ -105,6 +105,7 @@ export class SideNotesController {
   private readonly unsaved = new Set<string>();
   private editing: SideNote | null = null;
   private selectionRange: { noteId: string; range: Range } | null = null;
+  private selectionProtected = false;
   private statusKind: StatusKind | null = null;
   private errorKind: ErrorKind | null = null;
 
@@ -197,7 +198,7 @@ export class SideNotesController {
     this.editorBody.className = "side-note-body";
     this.editorBody.dataset.sideNoteBody = "";
     this.editorBody.contentEditable = "true";
-    this.editorBody.tabIndex = -1;
+    this.editorBody.tabIndex = 0;
     this.editorBody.setAttribute("role", "textbox");
     this.editorBody.setAttribute("aria-multiline", "true");
 
@@ -259,6 +260,7 @@ export class SideNotesController {
     this.root.addEventListener("drop", this.handleDrag);
     this.root.addEventListener("keydown", this.handleKeyDown);
     this.root.addEventListener("mousedown", this.handleMouseDown);
+    this.root.addEventListener("focusin", this.handleFocusIn);
     this.root.addEventListener("focusout", this.handleFocusOut);
     document.addEventListener("selectionchange", this.handleSelectionChange);
 
@@ -313,12 +315,14 @@ export class SideNotesController {
     this.root.removeEventListener("drop", this.handleDrag);
     this.root.removeEventListener("keydown", this.handleKeyDown);
     this.root.removeEventListener("mousedown", this.handleMouseDown);
+    this.root.removeEventListener("focusin", this.handleFocusIn);
     this.root.removeEventListener("focusout", this.handleFocusOut);
     document.removeEventListener("selectionchange", this.handleSelectionChange);
     this.notes = [];
     this.unsaved.clear();
     this.editing = null;
     this.selectionRange = null;
+    this.selectionProtected = false;
     this.root.replaceChildren();
   }
 
@@ -363,6 +367,7 @@ export class SideNotesController {
   private openEditor(note: SideNote): void {
     this.editing = note;
     this.selectionRange = null;
+    this.selectionProtected = false;
     this.editor.hidden = false;
     this.editorBody.innerHTML = sanitizeBody(note.body);
     restoreCheckboxes(this.editorBody);
@@ -429,6 +434,7 @@ export class SideNotesController {
     this.unsaved.delete(note.id);
     this.editing = null;
     this.selectionRange = null;
+    this.selectionProtected = false;
     this.editor.hidden = true;
     this.confirm.hidden = true;
     this.clearError();
@@ -674,6 +680,12 @@ export class SideNotesController {
     }
   };
 
+  private readonly handleFocusIn = (event: FocusEvent): void => {
+    if (event.target === this.editorBody || this.editorBody.contains(event.target as Node)) {
+      this.selectionProtected = false;
+    }
+  };
+
   private readonly handleFocusOut = (event: FocusEvent): void => {
     if (event.target === this.editorBody || this.editorBody.contains(event.target as Node)) {
       this.captureSelection();
@@ -684,9 +696,19 @@ export class SideNotesController {
     this.captureSelection();
   };
 
-  private captureSelection(): void {
+  private captureSelection(force = false): void {
     const editing = this.editing;
-    if (editing === null) {
+    if (editing === null || (!force && this.selectionProtected)) {
+      return;
+    }
+    const active = document.activeElement;
+    if (
+      !force
+      && active !== this.editorBody
+      && (active === null || !this.editorBody.contains(active))
+    ) {
+      // Toolbar focus collapses or clears the selection; keep the range
+      // captured before focus moved.
       return;
     }
     const selection = window.getSelection();
@@ -745,6 +767,7 @@ export class SideNotesController {
     selection.removeAllRanges();
     selection.addRange(range);
     this.selectionRange = { noteId: editing.id, range: range.cloneRange() };
+    this.selectionProtected = false;
     return true;
   }
 
@@ -776,6 +799,12 @@ export class SideNotesController {
     }
     const target = event.target;
     if (target !== this.editorBody && !this.editorBody.contains(target as Node)) {
+      return;
+    }
+    if (event.key === "Tab") {
+      // Capture before the browser moves focus to a toolbar button.
+      this.selectionProtected = true;
+      this.captureSelection(true);
       return;
     }
     if (event.key === "Escape") {
@@ -832,31 +861,54 @@ export class SideNotesController {
   }
 
   private insertChecklist(): void {
-    const html = '<ul><li><input type="checkbox"> </li></ul>';
     // Collapse at the selection start so existing selected text is not deleted.
     if (!this.restoreSelection(true)) {
       this.formatFailed();
       return;
     }
-    if (typeof document.execCommand === "function") {
-      if (!document.execCommand("insertHTML", false, html)) {
-        this.formatFailed();
-        return;
-      }
-    } else {
-      const selection = window.getSelection();
-      const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-      if (range === null) {
-        this.editorBody.append(document.createTextNode(plainText(html)));
-      } else {
-        const template = document.createElement("template");
-        template.innerHTML = html;
-        range.insertNode(template.content.cloneNode(true) as DocumentFragment);
-      }
+    const editing = this.editing;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    if (editing === null || selection === null || range === null) {
+      this.formatFailed();
+      return;
     }
-    restoreCheckboxes(this.editorBody);
+
+    const list = document.createElement("ul");
+    const item = document.createElement("li");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.setAttribute("contenteditable", "false");
+    input.setAttribute("aria-label", t("notes.checklistItem"));
+    item.append(input);
+    list.append(item);
+
+    // Insert as a block; inserting a list inside a paragraph produces
+    // nested/orphan list markup.
+    const block = this.topLevelBlock(range.startContainer);
+    if (block === null) {
+      this.editorBody.append(list);
+    } else {
+      block.after(list);
+    }
+
+    const caret = document.createRange();
+    caret.selectNodeContents(item);
+    caret.collapse(false);
+    this.editorBody.focus();
+    selection.removeAllRanges();
+    selection.addRange(caret);
+    this.selectionRange = { noteId: editing.id, range: caret.cloneRange() };
     this.clearError();
     this.saveDraft();
+  }
+
+  private topLevelBlock(node: Node): HTMLElement | null {
+    let current: Node | null = node;
+    while (current !== null && current.parentNode !== this.editorBody) {
+      current = current.parentNode;
+    }
+    return current instanceof HTMLElement ? current : null;
   }
 
   private formatFailed(): void {
