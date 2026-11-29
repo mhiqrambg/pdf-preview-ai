@@ -7,6 +7,7 @@ import { streamChat } from "./aiClient";
 import { appendEntry, loadChat } from "./chatHistory";
 import { DEFAULT_SETTINGS, saveFetchedModels } from "./settings";
 import { SidebarController } from "./sidebar";
+import { SidebarPanels } from "./sidebarPanels";
 
 vi.mock("./aiClient", () => ({
   streamChat: vi.fn(async (
@@ -83,6 +84,32 @@ it("does not put text marked up locally in a subsequent chat request", async () 
   const messages = JSON.stringify(vi.mocked(streamChat).mock.calls[0]?.[1]);
   expect(messages).toContain("What page am I on?");
   expect(messages).not.toContain("Text selected only for markup");
+});
+
+it("finishes and saves an AI reply while the private Notes tab is showing", async () => {
+  const root = document.querySelector<HTMLElement>("#ai-sidebar")!;
+  const panels = new SidebarPanels(root);
+  const sidebar = new SidebarController(() => settings);
+  sidebar.setDocumentName("Paper.pdf");
+  panels.setNotesAvailable(true);
+  document.querySelector("#notes-panel")!.textContent = "Private notes, not chat context";
+  let resume!: () => void;
+  const paused = new Promise<void>((resolve) => { resume = resolve; });
+  vi.mocked(streamChat).mockImplementationOnce(async (_settings, _messages, _signal, onDelta) => {
+    onDelta("First part. ");
+    await paused;
+    onDelta("Second part.");
+  });
+  const sent = send(sidebar, "Keep answering while I take notes");
+  await waitFor(() => vi.mocked(streamChat).mock.calls.length === 1);
+  root.querySelector<HTMLButtonElement>("#notes-tab")!.click();
+  expect(root.querySelector<HTMLElement>("#assistant-panel")!.hidden).toBe(true);
+  expect(JSON.stringify(vi.mocked(streamChat).mock.calls[0]?.[1])).not.toContain("Private notes");
+  resume();
+  await sent;
+  panels.showAssistant();
+  expect(document.querySelector("#chat-messages")?.textContent).toContain("First part. Second part.");
+  expect(loadChat("Paper.pdf").at(-1)?.answer).toBe("First part. Second part.");
 });
 
 it("sends the selected passage with the bubble as a card above the question", async () => {
