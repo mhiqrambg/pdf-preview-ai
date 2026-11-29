@@ -95,6 +95,84 @@ final class BridgeLifecycleTests: XCTestCase {
         XCTAssertTrue(keys.allSatisfy { $0.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil })
     }
 
+    @MainActor func testStickyNoteReopensOnItsPageInHiddenViewer() async throws {
+        _ = NSApplication.shared
+        let hub = DocumentHub()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Viewer")
+        let data = try makePDF("Sticky note fixture")
+        let url = URL(fileURLWithPath: "/fixture/annotation.pdf")
+        let storage = WKWebsiteDataStore.nonPersistent()
+        var readers: [ReaderWindow] = []
+        defer {
+            for reader in readers { reader.closeResources(); reader.window?.close() }
+        }
+        func openFixture() async throws -> WKWebView {
+            let document = DocumentHub.Document(url: url, data: data, pdf: try XCTUnwrap(PDFDocument(data: data)))
+            let reader = hub.newWindow(document: document, show: false, viewerRoot: root, dataStore: storage)
+            readers.append(reader)
+            let loaded = expectation(description: "Bundle loaded in hidden window")
+            reader.didLoad = { loaded.fulfill() }
+            await fulfillment(of: [loaded], timeout: 15)
+            // Hidden WKWebViews suspend animation frames used by PDF.js display rendering.
+            reader.webView.configuration.userContentController.addUserScript(WKUserScript(
+                source: """
+                    window.requestAnimationFrame = callback =>
+                        window.setTimeout(() => callback(performance.now()), 0);
+                    window.cancelAnimationFrame = id => window.clearTimeout(id);
+                    """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            let reloaded = expectation(description: "Bundle reloaded with hidden test frame clock")
+            reader.didLoad = { reloaded.fulfill() }
+            reader.webView.reload()
+            await fulfillment(of: [reloaded], timeout: 15)
+            return reader.webView
+        }
+        let first = try await openFixture()
+        let result = try await first.callAsyncJavaScript("""
+            const end = Date.now() + 3500;
+            const tools = document.querySelector("#annotation-tools");
+            while (Date.now() < end && !document.querySelector(".pdf-page .annotation-layer")) {
+              await new Promise(resolve => setTimeout(resolve, 30));
+            }
+            if (!tools || tools.hidden) return "tools unavailable";
+            if (!document.querySelector(".pdf-page canvas")) return "no canvas";
+            let callbackError = "";
+            window.addEventListener("error", event => { callbackError = event.message; }, { once: true });
+            tools.querySelector('[data-annotation-mode="note"]').click();
+            const editor = document.querySelector(".annotation-editor");
+            if (!editor) return JSON.stringify({
+              layers: document.querySelectorAll(".annotation-layer").length,
+              rendered: document.querySelectorAll('.pdf-page[data-rendered="true"]').length,
+              visibility: document.visibilityState,
+              mode: document.querySelector("#pages").dataset.annotationMode,
+              callbackError,
+            });
+            editor.querySelector("textarea").value = "Local sticky note";
+            editor.querySelector("button.primary").click();
+            return document.querySelectorAll('.pdf-page[data-page-number="1"] .annotation-note').length === 1
+              ? "saved" : "marker missing";
+            """, in: nil, contentWorld: .page) as? String
+        try XCTSkipIf(result == "no canvas", "This runner does not draw PDF page canvases in hidden windows")
+        guard result == "saved" else {
+            XCTFail("Sticky note did not save: \(result ?? "unknown result")")
+            return
+        }
+        let second = try await openFixture()
+        let reopened = try await second.callAsyncJavaScript("""
+            const end = Date.now() + 3500;
+            while (Date.now() < end) {
+              const marker = document.querySelector('.pdf-page[data-page-number="1"] .annotation-note');
+              if (marker) {
+                marker.click();
+                return document.querySelector(".annotation-editor textarea")?.value ?? "";
+              }
+              await new Promise(resolve => setTimeout(resolve, 30));
+            }
+            return "";
+            """, in: nil, contentWorld: .page) as? String
+        XCTAssertEqual(reopened, "Local sticky note")
+    }
+
     @MainActor func testDuplicateRequestAndCancellation() {
         let bridge = ViewerBridge()
         let body: [String: Any] = ["type": "start", "id": "same", "url": "http://127.0.0.1:1/", "method": "GET", "headers": [:]]
