@@ -61,6 +61,40 @@ final class BridgeLifecycleTests: XCTestCase {
         XCTAssertEqual(a.url.lastPathComponent, b.url.lastPathComponent)
     }
 
+    @MainActor func testDocumentStorageKeyFollowsPDFBytesNotFilenameOrSession() async throws {
+        _ = NSApplication.shared
+        let hub = DocumentHub()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Viewer")
+        let data = try makePDF("Annotated document")
+        let changed = try makePDF("Different document with the same filename")
+        let dataStore = WKWebsiteDataStore.nonPersistent()
+        let inputs = [("/first/same.pdf", data), ("/second/renamed.pdf", data), ("/third/same.pdf", changed)]
+        var readers: [ReaderWindow] = []
+        defer {
+            for reader in readers { reader.closeResources(); reader.window?.close() }
+        }
+        for (path, bytes) in inputs {
+            let pdf = try XCTUnwrap(PDFDocument(data: bytes))
+            let document = DocumentHub.Document(url: URL(fileURLWithPath: path), data: bytes, pdf: pdf)
+            let reader = hub.newWindow(document: document, show: false, viewerRoot: root, dataStore: dataStore)
+            readers.append(reader)
+            let loaded = expectation(description: "Viewer loaded for \(path)")
+            reader.didLoad = { loaded.fulfill() }
+            await fulfillment(of: [loaded], timeout: 15)
+        }
+        let keys = try readers.map { reader in
+            let url = try XCTUnwrap(reader.webView.url)
+            let item = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .first { $0.name == "documentKey" }
+            return try XCTUnwrap(item?.value)
+        }
+        XCTAssertEqual(Set(readers.compactMap(\.documentID)).count, 3)
+        XCTAssertEqual(keys[0], keys[1])
+        XCTAssertNotEqual(keys[0], keys[2])
+        XCTAssertTrue(keys.allSatisfy { $0.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil })
+    }
+
     @MainActor func testDuplicateRequestAndCancellation() {
         let bridge = ViewerBridge()
         let body: [String: Any] = ["type": "start", "id": "same", "url": "http://127.0.0.1:1/", "method": "GET", "headers": [:]]

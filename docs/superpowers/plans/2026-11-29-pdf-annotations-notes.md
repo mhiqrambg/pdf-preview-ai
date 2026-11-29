@@ -26,7 +26,7 @@
 
 ### Task 1: Document identity and local storage (controller)
 
-**Files:** `standalone/native/ReaderWindow.swift`, `scripts/pdf-viewer-bundle/src/documentStore.ts` and `documentStore.test.ts`.
+**Files:** `standalone/native/ReaderWindow.swift`, `standalone/tests/BridgeLifecycleTests.swift`, `scripts/pdf-viewer-bundle/src/documentStore.ts` and `documentStore.test.ts`.
 
 **Produces:** a `documentKey` URL query item (lowercase 64-digit hexadecimal digest) for native document windows; `DocumentStore<T extends { id: string }>` with `read(): T[]`, `upsert(item: T): void`, `remove(id: string): void`; `createDocumentStore<T>(collection: "annotations" | "notes", documentKey: string, isItem: (value: unknown) => value is T, storage?: Pick<Storage, "getItem" | "setItem">): DocumentStore<T>`; `newDocumentItemId(): string`. Store operations throw on IO, bad JSON, or invalid data. Mutations read the latest records before changing only the target ID.
 
@@ -57,7 +57,7 @@
 
 ### Task 4: Integration, documentation and verification (controller)
 
-**Files:** `scripts/pdf-viewer-bundle/src/main.ts`, `index.html`, `i18n.ts`, `styles.css`, `README.md`, generated viewer bundles and resource manifest.
+**Files:** `scripts/pdf-viewer-bundle/src/main.ts`, `index.html`, `i18n.ts`, `styles.css`, `sidebarPanels.ts`, `sidebarPanels.test.ts`, `README.md`, generated viewer bundles and resource manifest.
 
 **Consumes:** Task 1 storage contract, Task 2 overlay/selection hooks, Task 3 notes controller.
 
