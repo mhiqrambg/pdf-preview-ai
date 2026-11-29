@@ -12,7 +12,7 @@
   {
     "source": "pdf-preview-ai/PDFViewer/pdf-viewer.css",
     "output": "Viewer/pdf-viewer.css",
-    "sha256": "1f0d434ec8e5c2c263159af6c12adac30b34d504e4d7deb8b4f61a7935195aca"
+    "sha256": "858cfd255f627ab9af5c812e5672aaf8f019af9f4fdede7189bd23b8566c8681"
   },
   {
     "source": "pdf-preview-ai/PDFViewer/pdf.worker.min.mjs",

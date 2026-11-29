@@ -327,15 +327,6 @@ button.primary:hover { background: var(--accent-hover); }
   line-height: 1.5;
 }
 
-.pages-panel .panel-hint {
-  flex: 1;
-  display: grid;
-  place-items: center;
-  text-align: center;
-}
-
-.pages-panel .panel-hint[hidden] { display: none; }
-
 .inspector-panel {
   flex: 1;
   min-height: 0;
