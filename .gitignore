@@ -24,3 +24,6 @@ dist/
 # Editor state
 .idea/
 .vscode/
+
+# Local code index
+.codegraph/
