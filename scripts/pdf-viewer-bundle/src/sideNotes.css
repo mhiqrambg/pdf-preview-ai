@@ -1,0 +1,265 @@
+.side-notes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-2);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.side-notes-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+
+.side-notes-new {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.side-notes-new:hover {
+  background: var(--surface-muted);
+}
+
+.side-notes-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.side-notes-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.side-note-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.side-note-row:hover {
+  background: var(--surface-muted);
+}
+
+.side-note-row[aria-current="true"] {
+  border-color: var(--border);
+  background: var(--surface-raised);
+}
+
+.side-note-row-page {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.side-note-row-preview {
+  overflow: hidden;
+  width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-notes-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.side-note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.side-note-editor[hidden],
+.side-note-confirm[hidden],
+.side-note-error[hidden] {
+  display: none;
+}
+
+.side-note-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.side-note-page-link {
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.side-note-page-link:hover {
+  background: var(--surface-muted);
+}
+
+.side-note-formats {
+  display: flex;
+  gap: 2px;
+}
+
+.side-note-format {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.side-note-format:hover {
+  background: var(--surface-muted);
+}
+
+.side-note-body {
+  min-height: 96px;
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.side-note-body:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.side-note-body:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+}
+
+.side-note-body p,
+.side-note-body div {
+  margin: 0 0 var(--space-1);
+}
+
+.side-note-body ul {
+  margin: 0 0 var(--space-1);
+  padding-left: var(--space-4);
+}
+
+.side-note-body li {
+  margin: 2px 0;
+}
+
+.side-note-body input[type="checkbox"] {
+  margin-right: var(--space-1);
+  accent-color: var(--accent);
+}
+
+.side-note-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.side-note-error-text {
+  margin: 0;
+}
+
+.side-note-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.side-note-delete {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.side-note-delete:hover {
+  background: var(--surface-muted);
+}
+
+.side-note-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  font-size: 12px;
+}
+
+.side-note-confirm-text {
+  margin: 0;
+}
+
+.side-note-confirm-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.side-note-confirm-actions button {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.side-note-confirm-actions .side-note-confirm-delete {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface-raised);
+}
+
+.side-note-error button {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--danger);
+  background: var(--surface-raised);
+  color: var(--danger);
+  font-size: 12px;
+}
