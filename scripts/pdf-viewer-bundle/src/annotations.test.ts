@@ -32,6 +32,44 @@ function fakeViewport(scale: number): PageViewport {
   } as unknown as PageViewport;
 }
 
+// Matches PageViewport for a 600x800 page rotated 90 degrees: the viewport is
+// 800x600 and PDF (x, y) maps to viewport (y, x).
+function rotatedViewport(scale: number): PageViewport {
+  return {
+    scale,
+    width: 800 * scale,
+    height: 600 * scale,
+    convertToViewportPoint(x: number, y: number) {
+      return [y * scale, x * scale];
+    },
+    convertToPdfPoint(x: number, y: number) {
+      return [y / scale, x / scale];
+    },
+  } as unknown as PageViewport;
+}
+
+function pointerEvent(
+  type: string,
+  init: { pointerId?: number; buttons?: number; clientX?: number; clientY?: number } = {},
+): MouseEvent {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    buttons: init.buttons ?? 1,
+    clientX: init.clientX ?? 0,
+    clientY: init.clientY ?? 0,
+  });
+  Object.defineProperty(event, "pointerId", { value: init.pointerId ?? 1 });
+  return event;
+}
+
+function clickToolbar(toolbar: HTMLElement, mode: string): void {
+  toolbar
+    .querySelector<HTMLElement>(`[data-annotation-mode='${mode}']`)
+    ?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+}
+
 function memoryStorage(): Pick<Storage, "getItem" | "setItem"> {
   const values = new Map<string, string>();
   return {
@@ -287,22 +325,14 @@ describe("AnnotationController markup", () => {
     controller.mountPage(1, shell, fakeViewport(1));
     toolbar.querySelector<HTMLElement>("[data-annotation-mode='ink']")?.click();
 
-    shell.dispatchEvent(
-      new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100, clientY: 200 }),
-    );
-    document.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 102, clientY: 201 }),
-    );
-    document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    shell.dispatchEvent(pointerEvent("pointerdown", { clientX: 100, clientY: 200 }));
+    document.dispatchEvent(pointerEvent("pointermove", { clientX: 102, clientY: 201 }));
+    document.dispatchEvent(pointerEvent("pointerup", { clientX: 102, clientY: 201, buttons: 0 }));
     expect(store.read()).toEqual([]);
 
-    shell.dispatchEvent(
-      new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100, clientY: 200 }),
-    );
-    document.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 150, clientY: 220 }),
-    );
-    document.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    shell.dispatchEvent(pointerEvent("pointerdown", { clientX: 100, clientY: 200 }));
+    document.dispatchEvent(pointerEvent("pointermove", { clientX: 150, clientY: 220 }));
+    document.dispatchEvent(pointerEvent("pointercancel", { clientX: 150, clientY: 220, buttons: 0 }));
     expect(store.read()).toEqual([]);
     expect(shell.querySelector(".annotation-ink-draft")).toBeNull();
   });
@@ -313,14 +343,65 @@ describe("AnnotationController markup", () => {
     controller.mountPage(1, shell, fakeViewport(1));
     toolbar.querySelector<HTMLElement>("[data-annotation-mode='ink']")?.click();
 
-    shell.dispatchEvent(
-      new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100, clientY: 200 }),
+    shell.dispatchEvent(pointerEvent("pointerdown", { clientX: 100, clientY: 200 }));
+    document.dispatchEvent(pointerEvent("pointermove", { clientX: 150, clientY: 220 }));
+    document.dispatchEvent(pointerEvent("pointerup", { clientX: 150, clientY: 220, buttons: 0 }));
+
+    expect(store.read()).toEqual([
+      {
+        id: expect.any(String),
+        page: 1,
+        type: "ink",
+        points: [
+          { x: 100, y: 600 },
+          { x: 150, y: 580 },
+        ],
+      },
+    ]);
+    controller.destroy();
+  });
+
+  it("discards a stroke when the button was released outside the window", () => {
+    const { root, toolbar, controller, store } = harness();
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    controller.mountPage(1, shell, fakeViewport(1));
+    toolbar.querySelector<HTMLElement>("[data-annotation-mode='ink']")?.click();
+
+    shell.dispatchEvent(pointerEvent("pointerdown", { clientX: 100, clientY: 200 }));
+    document.dispatchEvent(pointerEvent("pointermove", { clientX: 150, clientY: 220 }));
+    // The pointerup happened outside the window and never reached the page.
+    document.dispatchEvent(pointerEvent("pointermove", { clientX: 200, clientY: 260, buttons: 0 }));
+    expect(shell.querySelector(".annotation-ink-draft")).toBeNull();
+
+    // Hovering back in and releasing must not commit a stale stroke.
+    document.dispatchEvent(pointerEvent("pointermove", { clientX: 260, clientY: 300, buttons: 0 }));
+    document.dispatchEvent(pointerEvent("pointerup", { clientX: 260, clientY: 300, buttons: 0 }));
+    expect(store.read()).toEqual([]);
+    controller.destroy();
+  });
+
+  it("ignores pointer events from another pointer", () => {
+    const { root, toolbar, controller, store } = harness();
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    controller.mountPage(1, shell, fakeViewport(1));
+    toolbar.querySelector<HTMLElement>("[data-annotation-mode='ink']")?.click();
+
+    shell.dispatchEvent(pointerEvent("pointerdown", { pointerId: 1, clientX: 100, clientY: 200 }));
+    document.dispatchEvent(
+      pointerEvent("pointermove", { pointerId: 2, clientX: 150, clientY: 220 }),
     );
     document.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 150, clientY: 220 }),
+      pointerEvent("pointerup", { pointerId: 2, clientX: 150, clientY: 220, buttons: 0 }),
     );
-    document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    expect(store.read()).toEqual([]);
+    expect(shell.querySelector(".annotation-ink-draft")).not.toBeNull();
 
+    document.dispatchEvent(
+      pointerEvent("pointermove", { pointerId: 1, clientX: 150, clientY: 220 }),
+    );
+    document.dispatchEvent(
+      pointerEvent("pointerup", { pointerId: 1, clientX: 150, clientY: 220, buttons: 0 }),
+    );
     expect(store.read()).toEqual([
       {
         id: expect.any(String),
@@ -357,6 +438,157 @@ describe("AnnotationController markup", () => {
       },
     ]);
     expect(document.querySelector(".annotation-editor")).toBeNull();
+    expect(
+      toolbar.querySelector("[data-annotation-mode='note']")?.getAttribute("aria-pressed"),
+    ).toBe("false");
+    expect(root.dataset.annotationMode).toBeUndefined();
+    controller.destroy();
+  });
+
+  it("does not place a note or ink on a shell that lost its overlay", () => {
+    const { root, toolbar, controller, store } = harness();
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    controller.mountPage(1, shell, fakeViewport(1));
+    // A re-render clears the shell and inserts the next canvas before the
+    // mount callback, leaving the stored viewport stale.
+    shell.replaceChildren(document.createElement("canvas"));
+    expect(shell.querySelector(".annotation-layer")).toBeNull();
+
+    clickToolbar(toolbar, "note");
+    shell.dispatchEvent(pointerEvent("pointerdown", { clientX: 100, clientY: 200 }));
+    expect(document.querySelector(".annotation-editor")).toBeNull();
+
+    clickToolbar(toolbar, "ink");
+    shell.dispatchEvent(pointerEvent("pointerdown", { clientX: 100, clientY: 200 }));
+    document.dispatchEvent(pointerEvent("pointermove", { clientX: 150, clientY: 220 }));
+    document.dispatchEvent(pointerEvent("pointerup", { clientX: 150, clientY: 220, buttons: 0 }));
+    expect(store.read()).toEqual([]);
+    expect(shell.querySelector(".annotation-layer")).toBeNull();
+
+    // The keyboard fallback also needs a live layer.
+    toolbar.querySelector<HTMLElement>("[data-annotation-mode='note']")?.click();
+    expect(document.querySelector(".annotation-editor")).toBeNull();
+    controller.destroy();
+  });
+
+  it("keeps an earlier save failure visible when a later page succeeds", () => {
+    const saved: Annotation[] = [];
+    const partial = {
+      read: () => saved,
+      upsert: (item: Annotation) => {
+        if (item.page === 1) {
+          throw new Error("quota");
+        }
+        saved.push(item);
+      },
+      remove: () => {},
+    };
+    const { root, toolbar, controller } = harness(partial);
+    const first = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    const second = pageShell(root, 2, { left: 0, top: 900, right: 600, bottom: 1700 });
+    controller.mountPage(1, first, fakeViewport(1));
+    controller.mountPage(2, second, fakeViewport(1));
+
+    const rects = [
+      { left: 100, right: 300, top: 200, bottom: 214 },
+      { left: 100, right: 300, top: 950, bottom: 964 },
+    ];
+    controller.addMarkup("highlight", { getClientRects: () => rects } as unknown as Range);
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.page).toBe(2);
+    const status = toolbar.querySelector<HTMLElement>(".annotation-status");
+    expect(status?.hidden).toBe(false);
+    expect(status?.textContent).toContain("could not be saved");
+    controller.destroy();
+  });
+
+  it("keeps a 90-degree viewport quad oriented when drawing and redrawing", () => {
+    const page = { left: 0, top: 0, right: 800, bottom: 600 };
+    const quads = markupQuads(
+      [{ left: 50, right: 150, top: 20, bottom: 60 }],
+      page,
+      rotatedViewport(1),
+    );
+    expect(quads).toEqual([
+      [
+        { x: 20, y: 50 },
+        { x: 20, y: 150 },
+        { x: 60, y: 150 },
+        { x: 60, y: 50 },
+      ],
+    ]);
+
+    const { root, controller, store } = harness();
+    store.upsert({ id: "rotated", page: 1, type: "markup", kind: "underline", quads });
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 800, bottom: 600 });
+    controller.mountPage(1, shell, rotatedViewport(1));
+    expect(shell.querySelector("polygon")?.getAttribute("points")).toBe(
+      "50,20 150,20 150,60 50,60",
+    );
+
+    shell.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        right: 1600,
+        bottom: 1200,
+        width: 1600,
+        height: 1200,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    controller.mountPage(1, shell, rotatedViewport(2));
+    expect(shell.querySelector("polygon")?.getAttribute("points")).toBe(
+      "100,40 300,40 300,120 100,120",
+    );
+    controller.destroy();
+  });
+
+  it("keeps a dirty note draft when Escape is pressed", () => {
+    const { root, toolbar, controller, store } = harness();
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    controller.mountPage(1, shell, fakeViewport(1));
+    toolbar.querySelector<HTMLElement>("[data-annotation-mode='note']")?.click();
+
+    const textarea = document.querySelector<HTMLTextAreaElement>(".annotation-editor-text");
+    textarea!.value = "Draft";
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.querySelector<HTMLTextAreaElement>(".annotation-editor-text")?.value).toBe(
+      "Draft",
+    );
+
+    const cancel = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".annotation-editor-actions button"),
+    ).find((button) => button.textContent === "Cancel");
+    cancel?.click();
+    expect(document.querySelector(".annotation-editor")).toBeNull();
+    expect(store.read()).toEqual([]);
+    controller.destroy();
+  });
+
+  it("does not discard a dirty draft when another marker is opened", () => {
+    const store = makeStore();
+    store.upsert({ id: "one", page: 1, type: "note", x: 100, y: 200, text: "First" });
+    store.upsert({ id: "two", page: 1, type: "note", x: 300, y: 400, text: "Second" });
+    const { root, controller } = harness(store);
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    controller.mountPage(1, shell, fakeViewport(1));
+
+    const markers = shell.querySelectorAll<HTMLButtonElement>(".annotation-note");
+    expect(markers).toHaveLength(2);
+    markers[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const textarea = document.querySelector<HTMLTextAreaElement>(".annotation-editor-text");
+    expect(textarea?.value).toBe("First");
+    textarea!.value = "Unsaved edit";
+
+    markers[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.querySelectorAll(".annotation-editor")).toHaveLength(1);
+    expect(document.querySelector<HTMLTextAreaElement>(".annotation-editor-text")?.value).toBe(
+      "Unsaved edit",
+    );
     controller.destroy();
   });
 

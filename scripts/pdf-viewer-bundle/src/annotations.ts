@@ -155,6 +155,7 @@ interface NoteEditor {
 
 interface InkStroke {
   entry: PageEntry;
+  pointerId: number;
   points: Array<{ x: number; y: number }>;
   path: SVGPathElement;
 }
@@ -222,10 +223,10 @@ export class AnnotationController {
     const rects = Array.from(range.getClientRects());
     let saved = 0;
     let failed = false;
-    // Snapshot the map: refreshPage re-mounts the page and would otherwise
-    // reinsert the current key during iteration.
-    for (const [page, entry] of [...this.pages]) {
-      if (!this.root.contains(entry.shell) || entry.shell.querySelector("canvas") === null) {
+    // Snapshot the keys: refreshPage replaces the current entry.
+    for (const page of [...this.pages.keys()]) {
+      const entry = this.liveEntry(page);
+      if (entry === null) {
         continue;
       }
       const bounds = entry.shell.getBoundingClientRect();
@@ -257,14 +258,17 @@ export class AnnotationController {
         this.store.upsert(annotation);
         saved += 1;
         this.refreshPage(page);
-        this.clearStatus();
       } catch {
         failed = true;
-        this.showStatus(t("annotations.saveFailed"));
       }
     }
-    if (saved === 0 && !failed) {
+    // One final status: a failed page must not be masked by a later success.
+    if (failed) {
+      this.showStatus(t("annotations.saveFailed"));
+    } else if (saved === 0) {
       this.showStatus(t("annotations.markupFailed"));
+    } else {
+      this.clearStatus();
     }
   }
 
@@ -317,8 +321,11 @@ export class AnnotationController {
       button.setAttribute("aria-pressed", "false");
       button.textContent = t(modeKey(mode));
       button.addEventListener("click", (event) => {
-        this.setMode(this.mode === mode ? null : mode);
-        if (mode === "note" && event.detail === 0) {
+        const next = this.mode === mode ? null : mode;
+        this.setMode(next);
+        // Keyboard activation of Sticky note is the pointer gesture's
+        // alternative: place one note at the page center and leave the mode.
+        if (mode === "note" && next === "note" && event.detail === 0) {
           this.addNoteAtCenter();
         }
       });
@@ -359,8 +366,8 @@ export class AnnotationController {
       return;
     }
     const page = Number(shell.dataset.pageNumber);
-    const entry = this.pages.get(page);
-    if (entry === undefined || entry.shell !== shell) {
+    const entry = this.liveEntry(page);
+    if (entry === null || entry.shell !== shell) {
       return;
     }
     event.preventDefault();
@@ -387,7 +394,7 @@ export class AnnotationController {
       return;
     }
     if (this.mode === "ink") {
-      this.beginStroke(entry, event.clientX, event.clientY);
+      this.beginStroke(entry, event);
     }
   };
 
@@ -424,7 +431,10 @@ export class AnnotationController {
       return;
     }
     if (this.editor !== null) {
-      this.closeEditor();
+      // Escape must not silently throw away typed text; Cancel is explicit.
+      if (!this.editorIsDirty(this.editor)) {
+        this.closeEditor();
+      }
       return;
     }
     if (this.mode !== null) {
@@ -433,15 +443,18 @@ export class AnnotationController {
   };
 
   private addNoteAtCenter(): void {
-    const entry = this.pages.get(this.getPage());
-    if (entry === undefined) {
+    const page = this.getPage();
+    const entry = this.liveEntry(page);
+    if (entry === null) {
       return;
     }
     const point = toPdfPoint(entry.viewport, entry.viewport.width / 2, entry.viewport.height / 2);
+    // Match the pointer gesture: placing the note ends sticky-note mode.
+    this.setMode(null);
     this.openNote(
       {
         id: newDocumentItemId(),
-        page: this.getPage(),
+        page,
         type: "note",
         x: point.x,
         y: point.y,
@@ -452,9 +465,8 @@ export class AnnotationController {
     );
   }
 
-  private beginStroke(entry: PageEntry, clientX: number, clientY: number): void {
-    const peak = this.ink;
-    if (peak !== null) {
+  private beginStroke(entry: PageEntry, event: PointerEvent): void {
+    if (this.ink !== null) {
       this.cancelStroke();
     }
     const path = svgElement("path");
@@ -462,18 +474,37 @@ export class AnnotationController {
     entry.layer.append(path);
     this.ink = {
       entry,
-      points: [this.localPoint(entry, clientX, clientY)],
+      pointerId: event.pointerId,
+      points: [this.localPoint(entry, event.clientX, event.clientY)],
       path,
     };
     this.drawStroke();
+    entry.shell.addEventListener("lostpointercapture", this.handleLostPointerCapture);
+    window.addEventListener("blur", this.handleWindowBlur);
     document.addEventListener("pointermove", this.handlePointerMove);
     document.addEventListener("pointerup", this.handlePointerUp);
     document.addEventListener("pointercancel", this.handlePointerCancel);
+    try {
+      entry.shell.setPointerCapture(event.pointerId);
+    } catch {
+      // Capture is best-effort; the pointerId and buttons guards still keep
+      // the stroke honest when the engine cannot capture.
+    }
   }
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
     const stroke = this.ink;
-    if (stroke === null) {
+    if (stroke === null || event.pointerId !== stroke.pointerId) {
+      return;
+    }
+    if ((event.buttons & 1) === 0) {
+      // The button was released outside the window; stop instead of growing
+      // a draft on hover.
+      this.cancelStroke();
+      return;
+    }
+    if (!this.isLive(stroke.entry)) {
+      this.cancelStroke();
       return;
     }
     const point = this.localPoint(stroke.entry, event.clientX, event.clientY);
@@ -485,9 +516,14 @@ export class AnnotationController {
     this.drawStroke();
   };
 
-  private readonly handlePointerUp = (): void => {
+  private readonly handlePointerUp = (event: PointerEvent): void => {
     const stroke = this.ink;
-    if (stroke === null) {
+    if (stroke === null || event.pointerId !== stroke.pointerId) {
+      return;
+    }
+    if (!this.isLive(stroke.entry)) {
+      this.cancelStroke();
+      this.setMode(null);
       return;
     }
     this.endStrokeListeners();
@@ -514,14 +550,30 @@ export class AnnotationController {
     this.setMode(null);
   };
 
-  private readonly handlePointerCancel = (): void => {
+  private readonly handlePointerCancel = (event: PointerEvent): void => {
+    if (this.ink === null || event.pointerId !== this.ink.pointerId) {
+      return;
+    }
     this.cancelStroke();
     this.setMode(null);
   };
 
+  private readonly handleLostPointerCapture = (event: PointerEvent): void => {
+    if (this.ink !== null && event.pointerId === this.ink.pointerId) {
+      this.cancelStroke();
+    }
+  };
+
+  private readonly handleWindowBlur = (): void => {
+    if (this.ink !== null) {
+      this.cancelStroke();
+    }
+  };
+
   private cancelStroke(): void {
+    const stroke = this.ink;
     this.endStrokeListeners();
-    this.ink?.path.remove();
+    stroke?.path.remove();
     this.ink = null;
   }
 
@@ -529,6 +581,19 @@ export class AnnotationController {
     document.removeEventListener("pointermove", this.handlePointerMove);
     document.removeEventListener("pointerup", this.handlePointerUp);
     document.removeEventListener("pointercancel", this.handlePointerCancel);
+    window.removeEventListener("blur", this.handleWindowBlur);
+    const stroke = this.ink;
+    if (stroke === null) {
+      return;
+    }
+    stroke.entry.shell.removeEventListener("lostpointercapture", this.handleLostPointerCapture);
+    try {
+      if (stroke.entry.shell.hasPointerCapture?.(stroke.pointerId)) {
+        stroke.entry.shell.releasePointerCapture(stroke.pointerId);
+      }
+    } catch {
+      // The pointer may already have released the capture on its way out.
+    }
   }
 
   private drawStroke(): void {
@@ -622,18 +687,37 @@ export class AnnotationController {
   }
 
   private refreshPage(page: number): void {
-    const entry = this.pages.get(page);
-    if (entry !== undefined) {
+    const entry = this.liveEntry(page);
+    if (entry !== null) {
       this.mountPage(page, entry.shell, entry.viewport);
     }
+  }
+
+  private isLive(entry: PageEntry): boolean {
+    // The mounted layer's parent is the identity that matters: PDF.js clears
+    // the shell and inserts the next canvas before the mount callback, so a
+    // canvas can be newer than this entry's viewport.
+    return entry.layer.parentElement === entry.shell && this.root.contains(entry.shell);
+  }
+
+  private liveEntry(page: number): PageEntry | null {
+    const entry = this.pages.get(page);
+    if (entry === undefined) {
+      return null;
+    }
+    if (!this.isLive(entry)) {
+      this.pages.delete(page);
+      return null;
+    }
+    return entry;
   }
 
   private refreshDeleteButtons(): void {
     for (const [page, entry] of [...this.pages]) {
       entry.shell.querySelectorAll(".annotation-delete").forEach((element) => element.remove());
-      // A page that left the render window has no canvas; its overlay is gone
-      // and only a new mount may put one back.
-      if (entry.shell.querySelector("canvas") === null) {
+      // A re-render or an unrendered shell drops the layer; only a new mount
+      // may put an overlay back.
+      if (!this.isLive(entry)) {
         this.pages.delete(page);
         continue;
       }
@@ -684,7 +768,15 @@ export class AnnotationController {
     isNew: boolean,
     at: { x: number; y: number },
   ): void {
-    this.closeEditor();
+    const current = this.editor;
+    if (current !== null) {
+      // A dirty draft is only discarded by Save or the explicit Cancel button.
+      if (this.editorIsDirty(current)) {
+        current.textarea.focus();
+        return;
+      }
+      this.closeEditor();
+    }
     window.getSelection()?.removeAllRanges();
 
     const element = document.createElement("section");
@@ -798,6 +890,10 @@ export class AnnotationController {
   private closeEditor(): void {
     this.editor?.element.remove();
     this.editor = null;
+  }
+
+  private editorIsDirty(editor: NoteEditor): boolean {
+    return editor.textarea.value !== editor.annotation.text;
   }
 
   private readAnnotations(): Annotation[] {
