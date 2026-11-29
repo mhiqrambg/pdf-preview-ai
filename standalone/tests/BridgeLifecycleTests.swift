@@ -212,25 +212,33 @@ final class BridgeLifecycleTests: XCTestCase {
             editor.innerHTML = "<p>Bold word</p><p>Italic word</p><p>List item</p><p>Task</p>";
             editor.dispatchEvent(new Event("input", {bubbles: true}));
             const selections = [];
-            function edit(index, selector) {
-              editor.focus();
-              const range = document.createRange();
-              range.selectNodeContents(editor.children[index]);
-              const selection = window.getSelection();
-              selection.removeAllRanges();
-              selection.addRange(range);
-              const beforeFocus = selection.toString();
+            // A hidden test window can drop the range on the frame it is
+            // created; retry until the selection is real before formatting.
+            async function edit(index, selector) {
               const button = document.querySelector(selector);
+              let beforeFocus = "";
+              for (let attempt = 0; attempt < 40 && beforeFocus.length === 0; attempt += 1) {
+                editor.focus();
+                const range = document.createRange();
+                range.selectNodeContents(editor.children[index]);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+                beforeFocus = selection.toString();
+                if (beforeFocus.length === 0) {
+                  await new Promise(resolve => setTimeout(resolve, 25));
+                }
+              }
               editor.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey: true, bubbles: true}));
               button.focus();
-              const onToolbar = selection.toString();
+              const onToolbar = window.getSelection().toString();
               button.click();
-              selections.push([selector, beforeFocus, onToolbar, selection.toString()]);
+              selections.push([selector, beforeFocus, onToolbar, window.getSelection().toString()]);
             }
-            edit(0, '[data-side-note-format="bold"]');
-            edit(1, '[data-side-note-format="italic"]');
-            edit(2, '[data-side-note-format="bullets"]');
-            edit(3, '[data-side-note-checklist]');
+            await edit(0, '[data-side-note-format="bold"]');
+            await edit(1, '[data-side-note-format="italic"]');
+            await edit(2, '[data-side-note-format="bullets"]');
+            await edit(3, '[data-side-note-checklist]');
             const checkbox = editor.querySelector('ul > li > input[type="checkbox"]');
             if (!checkbox) return "No checklist: " + editor.innerHTML;
             checkbox.click();
@@ -342,11 +350,15 @@ final class BridgeLifecycleTests: XCTestCase {
                 document.querySelector("#library-tabs") === null,
                 document.querySelector("#thumbnail-count") !== null,
                 collapsed === "false",
-                widened > readerWidth,
+                // The reader owns the window once the panel is gone; a narrow
+                // window stacks the panels instead of changing column widths.
+                widened >= workspace.getBoundingClientRect().width - 1,
                 document.querySelector("#thumbnail-empty").hidden === false,
+                getComputedStyle(document.querySelector("#pages-panel")).visibility === "hidden"
+                    || window.innerWidth <= 780,
             ];
             """, in: nil, contentWorld: .page) as? [Bool]
-        XCTAssertEqual(layout, Array(repeating: true, count: 9))
+        XCTAssertEqual(layout, Array(repeating: true, count: 10))
     }
 
     @MainActor func testDuplicateRequestAndCancellation() {
