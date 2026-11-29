@@ -10,7 +10,7 @@ beforeEach(() => {
 });
 
 function thumbnails(draw = vi.fn(), go = vi.fn()) {
-  const panel = new ThumbnailPanel(document.querySelector<HTMLElement>("#pages-view")!, {
+  const panel = new ThumbnailPanel(document.querySelector<HTMLElement>("#pages-panel")!, {
     drawThumbnail: async (page, canvas, width) => {
       draw(page, canvas, width);
     },
@@ -51,10 +51,11 @@ it("keeps the close button beside the assistant tabs, not inside them", () => {
   expect(document.querySelector("#sidebar-tabs #close-sidebar")).toBeNull();
 });
 
-it("gives the library one compact nav row with no close button", () => {
-  const nav = document.querySelector("#library-tabs")?.parentElement;
-  expect(nav?.querySelectorAll("#library-tabs > button")).toHaveLength(3);
-  expect(nav?.querySelector("#close-library")).toBeNull();
+it("gives the page list one plain header with its page count", () => {
+  const nav = document.querySelector("#pages-panel > .sidebar-nav");
+  expect(nav?.querySelector(".panel-title")?.textContent).toBe("Pages");
+  expect(nav?.querySelector("#thumbnail-count")).not.toBeNull();
+  expect(document.querySelector("#library-tabs")).toBeNull();
 });
 
 it("lists marked-up text as extracts with a page jump", () => {

@@ -110,6 +110,6 @@ export class ThumbnailPanel {
       this.count.textContent = this.pageCount > 0 ? String(this.pageCount) : "";
     }
     this.empty.hidden = this.pageCount > 0;
-    this.empty.textContent = t("library.noPages");
+    this.empty.textContent = t("pages.empty");
   }
 }

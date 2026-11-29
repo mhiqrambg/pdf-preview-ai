@@ -306,7 +306,7 @@ final class BridgeLifecycleTests: XCTestCase {
         XCTAssertEqual(visible, [])
     }
 
-    @MainActor func testThreePanelWorkspaceKeepsTheReaderPrimaryAndLibraryCollapsible() async throws {
+    @MainActor func testThreePanelWorkspaceKeepsTheReaderPrimaryAndPageListCollapsible() async throws {
         _ = NSApplication.shared
         let hub = DocumentHub()
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -324,38 +324,29 @@ final class BridgeLifecycleTests: XCTestCase {
                 await new Promise(resolve => setTimeout(resolve, 20));
             }
             const workspace = document.querySelector("#workspace");
-            const panel = document.querySelector("#library-panel");
-            const library = panel.getBoundingClientRect().width;
+            const pages = document.querySelector("#pages-panel").getBoundingClientRect().width;
             const readerWidth = document.querySelector("#reader-column").getBoundingClientRect().width;
             const sidebarClosed = getComputedStyle(document.querySelector("#ai-sidebar")).visibility === "hidden";
-            const tabs = document.querySelector("#library-tabs");
             const readerBar = document.querySelector("#reader-bar").getBoundingClientRect();
-            const tabsRow = tabs.parentElement.getBoundingClientRect();
-            const aligned = readerBar.height === tabsRow.height
-                && readerBar.top === tabsRow.top;
-            document.querySelector("#pages-tab").click();
-            const pagesShown = !document.querySelector("#pages-view").hidden
-                && document.querySelector("#library-view").hidden;
-            document.querySelector("#outline-tab").click();
-            const outlineShown = !document.querySelector("#outline-view").hidden
-                && document.querySelector("#pages-view").hidden;
-            document.querySelector("#open-library").click();
-            const collapsed = workspace.dataset.libraryOpen;
+            const pagesHeader = document.querySelector("#pages-panel .sidebar-nav").getBoundingClientRect();
+            const aligned = readerBar.height === pagesHeader.height
+                && readerBar.top === pagesHeader.top;
+            document.querySelector("#open-pages").click();
+            const collapsed = workspace.dataset.pagesOpen;
             const widened = document.querySelector("#reader-column").getBoundingClientRect().width;
             return [
-                library === 240,
-                readerWidth > library,
+                pages === 240,
+                readerWidth > pages,
                 sidebarClosed,
-                document.querySelectorAll("#library-tabs [role=tab]").length === 3,
                 aligned,
-                pagesShown,
-                outlineShown,
+                document.querySelector("#library-tabs") === null,
+                document.querySelector("#thumbnail-count") !== null,
                 collapsed === "false",
                 widened > readerWidth,
                 document.querySelector("#thumbnail-empty").hidden === false,
             ];
             """, in: nil, contentWorld: .page) as? [Bool]
-        XCTAssertEqual(layout, Array(repeating: true, count: 10))
+        XCTAssertEqual(layout, Array(repeating: true, count: 9))
     }
 
     @MainActor func testDuplicateRequestAndCancellation() {

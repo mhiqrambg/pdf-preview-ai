@@ -2,7 +2,6 @@ import { isHighlightColor, type HighlightColor } from "./annotations";
 import { t, type LanguagePreference } from "./i18n";
 
 export type ThemeMode = "system" | "light" | "dark";
-export type LibraryTab = "library" | "pages" | "outline";
 
 export interface AISettings {
   baseUrl: string;
@@ -10,15 +9,13 @@ export interface AISettings {
   model: string;
   theme: ThemeMode;
   language: LanguagePreference;
-  libraryTab: LibraryTab;
-  libraryWidth: number;
-  librarySource: string;
+  pagesWidth: number;
   highlightColor: HighlightColor;
 }
 
-export const DEFAULT_LIBRARY_WIDTH = 240;
-export const MIN_LIBRARY_WIDTH = 200;
-export const MAX_LIBRARY_WIDTH = 320;
+export const DEFAULT_PAGES_WIDTH = 240;
+export const MIN_PAGES_WIDTH = 200;
+export const MAX_PAGES_WIDTH = 320;
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -36,9 +33,7 @@ export const DEFAULT_SETTINGS: AISettings = {
   model: "",
   theme: "system",
   language: "system",
-  libraryTab: "library",
-  libraryWidth: DEFAULT_LIBRARY_WIDTH,
-  librarySource: "all",
+  pagesWidth: DEFAULT_PAGES_WIDTH,
   highlightColor: "yellow",
 };
 
@@ -62,15 +57,11 @@ export function loadSettings(
       language: stored.language === "en" || stored.language === "id"
         ? stored.language
         : "system",
-      libraryTab: stored.libraryTab === "pages" || stored.libraryTab === "outline"
-        ? stored.libraryTab
-        : "library",
-      libraryWidth: typeof stored.libraryWidth === "number"
-        && stored.libraryWidth >= MIN_LIBRARY_WIDTH
-        && stored.libraryWidth <= MAX_LIBRARY_WIDTH
-        ? stored.libraryWidth
-        : DEFAULT_LIBRARY_WIDTH,
-      librarySource: typeof stored.librarySource === "string" ? stored.librarySource : "all",
+      pagesWidth: typeof stored.pagesWidth === "number"
+        && stored.pagesWidth >= MIN_PAGES_WIDTH
+        && stored.pagesWidth <= MAX_PAGES_WIDTH
+        ? stored.pagesWidth
+        : DEFAULT_PAGES_WIDTH,
       highlightColor: isHighlightColor(stored.highlightColor) ? stored.highlightColor : "yellow",
     };
   } catch {

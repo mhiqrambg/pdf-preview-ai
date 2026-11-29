@@ -117,12 +117,6 @@ export function joinPageTexts(
   return { text: parts.join("").trim(), pages: pages.length, truncated };
 }
 
-export interface OutlineEntry {
-  title: string;
-  page: number | null;
-  children: OutlineEntry[];
-}
-
 export interface PdfViewerState {
   pageNumber: number;
   pageCount: number;
@@ -273,38 +267,6 @@ export class PdfViewer {
 
   previousPage(): void {
     this.goToPage(this.currentPage - 1);
-  }
-
-  /** The PDF's own bookmarks, each with the page it points at. */
-  async outline(): Promise<OutlineEntry[]> {
-    const pdf = this.document;
-    if (pdf === null) {
-      return [];
-    }
-    // PDF.js resolves null, not an empty array, when the PDF has no bookmarks.
-    const raw = (await pdf.getOutline()) ?? [];
-    const resolve = async (nodes: typeof raw): Promise<OutlineEntry[]> => {
-      const entries: OutlineEntry[] = [];
-      for (const node of nodes) {
-        let page: number | null = null;
-        try {
-          const dest = typeof node.dest === "string" ? await pdf.getDestination(node.dest) : node.dest;
-          const ref = Array.isArray(dest) ? dest[0] : null;
-          if (ref !== null && typeof ref === "object") {
-            page = (await pdf.getPageIndex(ref)) + 1;
-          }
-        } catch {
-          page = null;
-        }
-        entries.push({
-          title: node.title,
-          page,
-          children: await resolve(node.items as typeof raw),
-        });
-      }
-      return entries;
-    };
-    return resolve(raw);
   }
 
   async documentText(): Promise<DocumentText> {

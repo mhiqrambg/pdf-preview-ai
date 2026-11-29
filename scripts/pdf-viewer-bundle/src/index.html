@@ -7,44 +7,19 @@
   <link rel="stylesheet" href="./pdf-viewer.css">
 </head>
 <body>
-  <div id="workspace" data-library-open="true" data-sidebar-open="false">
-    <aside id="library-panel" class="library-panel" aria-label="Library" data-i18n-aria-label="library.label">
+  <div id="workspace" data-pages-open="true" data-sidebar-open="false">
+    <aside id="pages-panel" class="pages-panel" aria-label="Pages" data-i18n-aria-label="pages.label">
       <div class="sidebar-nav">
-        <div id="library-tabs" class="sidebar-tabs" role="tablist" aria-label="Library views" data-i18n-aria-label="library.tabs">
-          <button id="library-tab" type="button" role="tab" aria-selected="true" aria-controls="library-view" data-i18n="library.tabLibrary">Library</button>
-          <button id="pages-tab" type="button" role="tab" aria-selected="false" aria-controls="pages-view" tabindex="-1" data-i18n="library.tabPages">Pages</button>
-          <button id="outline-tab" type="button" role="tab" aria-selected="false" aria-controls="outline-view" tabindex="-1" data-i18n="library.tabOutline">Outline</button>
-        </div>
+        <strong class="panel-title" data-i18n="pages.label">Pages</strong>
+        <span id="thumbnail-count" class="panel-count"></span>
       </div>
-      <div id="library-view" class="library-view" role="tabpanel" aria-labelledby="library-tab">
-        <div class="library-toolbar">
-          <label class="sr-only" for="library-search" data-i18n="library.search">Search documents</label>
-          <div class="library-search-row">
-            <svg class="library-search-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.2 10.2L13.5 13.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            <input id="library-search" type="search" placeholder="Search documents" data-i18n-placeholder="library.search" autocomplete="off">
-          </div>
-          <label class="sr-only" for="library-sort" data-i18n="library.sort">Sort documents</label>
-          <select id="library-sort">
-            <option value="recent" data-i18n="library.sortRecent">Recent</option>
-            <option value="name" data-i18n="library.sortName">Name</option>
-          </select>
-        </div>
-        <nav id="library-sources" class="library-sources" aria-label="Library sources"></nav>
-        <div id="open-documents" class="open-documents" hidden></div>
-        <div id="library-list" class="library-list" role="list"></div>
-        <p id="library-empty" class="panel-hint" hidden>Open a PDF to start this library.</p>
-      </div>
-      <div id="pages-view" class="pages-view" role="tabpanel" aria-labelledby="pages-tab" hidden>
-        <div id="thumbnail-list" class="thumbnail-list" role="list"></div>
-        <p id="thumbnail-empty" class="panel-hint" hidden>No pages</p>
-      </div>
-      <div id="outline-view" class="outline-view" role="tabpanel" aria-labelledby="outline-tab" hidden></div>
-      <div id="library-menu" class="library-menu" role="menu" hidden></div>
-      <div id="library-resizer" class="library-resizer" role="separator" aria-label="Resize library" data-i18n-aria-label="library.resize" aria-orientation="vertical" aria-valuemin="200" aria-valuemax="320" aria-valuenow="240" tabindex="0"></div>
+      <div id="thumbnail-list" class="thumbnail-list" role="list"></div>
+      <p id="thumbnail-empty" class="panel-hint" hidden>No pages</p>
+      <div id="pages-resizer" class="pages-resizer" role="separator" aria-label="Resize pages" data-i18n-aria-label="pages.resize" aria-orientation="vertical" aria-valuemin="200" aria-valuemax="320" aria-valuenow="240" tabindex="0"></div>
     </aside>
     <div id="reader-column">
       <header id="reader-bar">
-        <button id="open-library" class="panel-icon-button" type="button" aria-label="Show library" data-i18n-aria-label="library.show" title="Show library" data-i18n-title="library.show" aria-expanded="true">
+        <button id="open-pages" class="panel-icon-button" type="button" aria-label="Show pages" data-i18n-aria-label="pages.show" title="Show pages" data-i18n-title="pages.show" aria-expanded="true">
           <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 3v10" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
         </button>
         <strong id="reader-title" class="reader-title">PDF Preview</strong>
