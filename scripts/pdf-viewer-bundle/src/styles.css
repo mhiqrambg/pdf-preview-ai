@@ -126,6 +126,15 @@ button.primary:hover { background: var(--accent-hover); }
   grid-template-columns: minmax(0, 1fr) 6px var(--sidebar-width);
 }
 
+#annotation-tools {
+  position: absolute;
+  inset: auto auto var(--space-4) var(--space-4);
+  z-index: 6;
+  max-width: calc(100% - 2 * var(--space-4));
+}
+
+#annotation-tools[hidden] { display: none; }
+
 #viewer-scroll {
   position: relative;
   min-width: 0;
@@ -255,6 +264,7 @@ button.primary:hover { background: var(--accent-hover); }
   position: fixed;
   z-index: 15;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   width: max-content;

@@ -73,6 +73,18 @@ const send = async (sidebar: SidebarController, question: string): Promise<void>
   await waitFor(() => localStorage.getItem("pdf-preview.chat-history.v1") !== null);
 };
 
+it("does not put text marked up locally in a subsequent chat request", async () => {
+  const sidebar = new SidebarController(() => settings);
+  sidebar.setDocumentName("Paper.pdf");
+  sidebar.previewSelection("Text selected only for markup");
+  sidebar.discardSelectionPreview("Text selected only for markup");
+  await send(sidebar, "What page am I on?");
+
+  const messages = JSON.stringify(vi.mocked(streamChat).mock.calls[0]?.[1]);
+  expect(messages).toContain("What page am I on?");
+  expect(messages).not.toContain("Text selected only for markup");
+});
+
 it("sends the selected passage with the bubble as a card above the question", async () => {
   const sidebar = new SidebarController(() => settings);
   sidebar.setDocumentName("Laporan_Aerial_House_Detection_2026.pdf");

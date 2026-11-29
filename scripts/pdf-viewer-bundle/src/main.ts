@@ -1,11 +1,15 @@
 import "./styles.css";
+import "./annotations.css";
 import "katex/dist/katex.min.css";
+import { AnnotationController, isAnnotation } from "./annotations";
+import { createDocumentStore } from "./documentStore";
 import { FindController } from "./find";
 import { applyTranslations, resolveLanguage, setLanguage, t } from "./i18n";
 import { ImageSelectionController } from "./imageSelection";
 import { PdfViewer, type DocumentText, type PdfViewerState } from "./pdfLoader";
 import { SelectionPopover } from "./selectionPopover";
 import { SidebarController, type SharedDocument } from "./sidebar";
+import { SidebarPanels } from "./sidebarPanels";
 import { SettingsController } from "./settingsView";
 import { loadSettings, saveSettings, type ThemeMode } from "./settings";
 
@@ -21,6 +25,11 @@ const scrollContainer = requiredElement<HTMLElement>("#viewer-scroll");
 const pagesContainer = requiredElement<HTMLElement>("#pages");
 const emptyState = requiredElement<HTMLElement>("#empty-state");
 const status = requiredElement<HTMLElement>("#status");
+const annotationTools = requiredElement<HTMLElement>("#annotation-tools");
+const selectionMarkup = requiredElement<HTMLElement>("#selection-markup");
+const sidebarPanels = new SidebarPanels(requiredElement<HTMLElement>("#ai-sidebar"));
+const params = new URLSearchParams(window.location.search);
+const documentKey = params.get("documentKey");
 let settings = loadSettings();
 applyTheme(settings.theme);
 
@@ -60,6 +69,7 @@ function requestPassword(incorrect: boolean): Promise<string | null> {
 }
 
 let settingsController!: SettingsController;
+let annotations: AnnotationController | undefined;
 const viewer = new PdfViewer(scrollContainer, pagesContainer, {
   onStateChange(state) {
     postState(state);
@@ -67,19 +77,29 @@ const viewer = new PdfViewer(scrollContainer, pagesContainer, {
   onError(error) {
     showError(error.message);
   },
+  onPageRender(page, shell, viewport) {
+    annotations?.mountPage(page, shell, viewport);
+  },
   requestPassword,
 });
 let sidebar: SidebarController;
 const imageSelection = new ImageSelectionController(pagesContainer, (area) => {
+  sidebarPanels.showAssistant();
   sidebar.attachImage(area);
 });
+if (documentKey !== null && /^[a-f0-9]{64}$/.test(documentKey)) {
+  annotations = new AnnotationController(
+    pagesContainer, annotationTools, createDocumentStore("annotations", documentKey, isAnnotation),
+    () => viewer.pageNumber, () => imageSelection.cancel(),
+  );
+}
 sidebar = new SidebarController(
   () => settings,
   (model) => {
     settings = { ...settings, model };
     saveSettings(settings);
   },
-  () => imageSelection.start(),
+  startImageCapture,
   () => viewer.documentText(),
   () => ({ page: viewer.pageNumber, count: viewer.pageCount }),
   requestOpenDocuments,
@@ -127,7 +147,7 @@ const find = new FindController(pagesContainer, {
   },
   pageElement: (pageNumber) => viewer.pageElement(pageNumber),
 }, (matches) => postMessage("findState", { matches }));
-sidebar.setDocumentName(new URLSearchParams(window.location.search).get("name"));
+sidebar.setDocumentName(params.get("name"));
 applyLanguage();
 
 installBridge();
@@ -139,14 +159,24 @@ requiredElement<HTMLButtonElement>("#choose-file-button").addEventListener("clic
 const selectionPopover = new SelectionPopover(
   pagesContainer,
   requiredElement<HTMLElement>("#selection-popover"),
-  (request) => sidebar.handleSelectionRequest(request),
+  (request) => {
+    sidebarPanels.showAssistant();
+    sidebar.handleSelectionRequest(request);
+  },
   (quote) => sidebar.previewSelection(quote),
+  (kind, range) => {
+    if (annotations !== undefined) {
+      annotations.addMarkup(kind, range);
+      sidebar.discardSelectionPreview(range.toString());
+    }
+  },
 );
 selectionPopover.start();
 
 window.addEventListener("beforeunload", () => {
   selectionPopover.destroy();
   settingsController.destroy();
+  annotations?.destroy();
   void viewer.destroy();
 });
 
@@ -158,6 +188,11 @@ function postState(state: PdfViewerState): void {
     pageCount: state.pageCount,
     zoom: state.zoom,
   });
+}
+
+function startImageCapture(): void {
+  annotations?.cancelMode();
+  imageSelection.start();
 }
 
 function scriptHandler(): { postMessage: (message: unknown) => void } | undefined {
@@ -215,7 +250,7 @@ function installBridge(): void {
     setDragState: (active: boolean) => {
       document.body.classList.toggle("is-dragging", active);
     },
-    startImageSelection: () => imageSelection.start(),
+    startImageSelection: startImageCapture,
     setLanguagePreference: (preference: string) => {
       const next = preference === "en" || preference === "id" ? preference : "system";
       settings = { ...settings, language: next };
@@ -261,6 +296,7 @@ async function loadBytes(data: Uint8Array): Promise<void> {
     pagesContainer.hidden = false;
     await viewer.load(data);
     status.hidden = true;
+    annotationTools.hidden = selectionMarkup.hidden = annotations === undefined;
   } catch (error) {
     showError(messageFrom(error));
   }
@@ -274,6 +310,8 @@ function showEmpty(): void {
 }
 
 function showError(message: string): void {
+  annotationTools.hidden = selectionMarkup.hidden = true;
+  annotations?.cancelMode();
   pagesContainer.hidden = true;
   emptyState.hidden = true;
   status.textContent = message;
@@ -285,7 +323,7 @@ function applyTheme(theme: ThemeMode): void {
 }
 
 function applyLanguage(): void {
-  const nativeLanguage = new URLSearchParams(window.location.search).get("lang");
+  const nativeLanguage = params.get("lang");
   const language = resolveLanguage(
     settings.language === "system" && (nativeLanguage === "en" || nativeLanguage === "id")
       ? nativeLanguage
@@ -294,6 +332,7 @@ function applyLanguage(): void {
   setLanguage(language);
   applyTranslations();
   sidebar.refreshLanguage();
+  annotations?.refreshLanguage();
   postMessageHandler("language")?.postMessage({
     preference: settings.language,
     language,

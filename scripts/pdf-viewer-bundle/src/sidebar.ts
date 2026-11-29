@@ -645,6 +645,12 @@ export class SidebarController {
     this.setQuote(quote);
   }
 
+  discardSelectionPreview(quote: string): void {
+    if (this.activeQuote === quote) {
+      this.clearQuoteOrImage();
+    }
+  }
+
   attachImage(image: ImageAttachment): void {
     this.activeImage = image;
     this.activeQuote = null;
