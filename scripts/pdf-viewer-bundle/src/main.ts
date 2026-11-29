@@ -256,10 +256,6 @@ setLibraryOpen(window.innerWidth > 780);
 libraryToggle.addEventListener("click", () => {
   setLibraryOpen(workspace.dataset.libraryOpen !== "true");
 });
-requiredElement<HTMLButtonElement>("#close-library").addEventListener("click", () => {
-  setLibraryOpen(false);
-  libraryToggle.focus();
-});
 
 function libraryWidth(value: number): number {
   return Math.min(MAX_LIBRARY_WIDTH, Math.max(MIN_LIBRARY_WIDTH, Math.round(value)));

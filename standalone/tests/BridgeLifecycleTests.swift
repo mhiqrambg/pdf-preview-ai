@@ -329,16 +329,17 @@ final class BridgeLifecycleTests: XCTestCase {
             const readerWidth = document.querySelector("#reader-column").getBoundingClientRect().width;
             const sidebarClosed = getComputedStyle(document.querySelector("#ai-sidebar")).visibility === "hidden";
             const tabs = document.querySelector("#library-tabs");
-            const close = document.querySelector("#close-library");
-            const navRow = close.parentElement === tabs.parentElement
-                && close.getBoundingClientRect().top === tabs.getBoundingClientRect().top;
+            const readerBar = document.querySelector("#reader-bar").getBoundingClientRect();
+            const tabsRow = tabs.parentElement.getBoundingClientRect();
+            const aligned = readerBar.height === tabsRow.height
+                && readerBar.top === tabsRow.top;
             document.querySelector("#pages-tab").click();
             const pagesShown = !document.querySelector("#pages-view").hidden
                 && document.querySelector("#library-view").hidden;
             document.querySelector("#outline-tab").click();
             const outlineShown = !document.querySelector("#outline-view").hidden
                 && document.querySelector("#pages-view").hidden;
-            close.click();
+            document.querySelector("#open-library").click();
             const collapsed = workspace.dataset.libraryOpen;
             const widened = document.querySelector("#reader-column").getBoundingClientRect().width;
             return [
@@ -346,7 +347,7 @@ final class BridgeLifecycleTests: XCTestCase {
                 readerWidth > library,
                 sidebarClosed,
                 document.querySelectorAll("#library-tabs [role=tab]").length === 3,
-                navRow,
+                aligned,
                 pagesShown,
                 outlineShown,
                 collapsed === "false",

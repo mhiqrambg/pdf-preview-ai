@@ -44,11 +44,17 @@ it("clears the list when the document goes away", () => {
   expect(document.querySelector<HTMLElement>("#thumbnail-empty")?.hidden).toBe(false);
 });
 
-it("keeps the close button beside the segmented control, not inside it", () => {
+it("keeps the close button beside the assistant tabs, not inside them", () => {
   const nav = document.querySelector("#sidebar-tabs")?.parentElement;
   expect(nav?.querySelectorAll(":scope > .sidebar-tabs > button")).toHaveLength(4);
   expect(nav?.querySelector(":scope > #close-sidebar")).not.toBeNull();
   expect(document.querySelector("#sidebar-tabs #close-sidebar")).toBeNull();
+});
+
+it("gives the library one compact nav row with no close button", () => {
+  const nav = document.querySelector("#library-tabs")?.parentElement;
+  expect(nav?.querySelectorAll("#library-tabs > button")).toHaveLength(3);
+  expect(nav?.querySelector("#close-library")).toBeNull();
 });
 
 it("lists marked-up text as extracts with a page jump", () => {

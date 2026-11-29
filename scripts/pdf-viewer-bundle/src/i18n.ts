@@ -144,7 +144,6 @@ const strings = {
   "library.tabLibrary": { en: "Library", id: "Pustaka" },
   "library.tabPages": { en: "Pages", id: "Halaman" },
   "library.tabOutline": { en: "Outline", id: "Ikhtisar" },
-  "library.hide": { en: "Hide library", id: "Sembunyikan pustaka" },
   "library.resize": { en: "Resize library", id: "Ubah lebar pustaka" },
   "library.show": { en: "Show library", id: "Tampilkan pustaka" },
   "library.showInspector": { en: "Show inspector", id: "Tampilkan inspektur" },

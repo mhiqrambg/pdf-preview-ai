@@ -155,7 +155,7 @@ button.primary:hover { background: var(--accent-hover); }
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 40px;
+  min-height: 48px;
   padding: 0 var(--space-3);
   border-bottom: 1px solid var(--border);
   background: var(--surface-raised);
@@ -198,7 +198,6 @@ button.primary:hover { background: var(--accent-hover); }
 }
 
 .library-panel {
-  container-type: inline-size;
   position: relative;
   min-width: 0;
   height: 100%;
@@ -206,7 +205,7 @@ button.primary:hover { background: var(--accent-hover); }
   flex-direction: column;
   overflow: hidden;
   border-right: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-raised);
 }
 
 #workspace[data-library-open="false"] .library-panel {
@@ -1105,12 +1104,16 @@ button.primary:hover { background: var(--accent-hover); }
   background: var(--surface-raised);
 }
 
+/* One height for the reader bar and both panel navs keeps their controls on
+   the same line across the window. */
 .sidebar-nav {
   flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3);
+  height: 48px;
+  padding: 6px var(--space-3);
+  border-bottom: 1px solid var(--border);
 }
 
 .sidebar-header {
@@ -1209,16 +1212,6 @@ button.primary:hover { background: var(--accent-hover); }
 .sidebar-nav .sidebar-close:hover {
   background: color-mix(in srgb, var(--segment-track) 90%, var(--text));
   color: var(--text);
-}
-
-/* The library's three labels and its close bubble share a 240pt row; at the
-   200pt minimum they need a smaller type size to stay whole. */
-@container (max-width: 230px) {
-  .library-panel .sidebar-tabs button {
-    padding: 0;
-    font-size: 11.5px;
-    letter-spacing: -0.1px;
-  }
 }
 
 .assistant-panel,
@@ -2300,10 +2293,12 @@ button.primary:hover { background: var(--accent-hover); }
   #workspace[data-sidebar-open="true"] { display: block; }
   #sidebar-resizer { display: none; }
   #reader-column { height: 100%; }
+  /* Without its own close button the drawer starts under the reader bar, so
+     that bar's library toggle stays reachable to dismiss it. */
   .library-panel {
     position: absolute;
     z-index: 13;
-    inset: 0 auto 0 0;
+    inset: 48px auto 0 0;
     width: min(240px, 70vw);
     box-shadow: var(--shadow);
     visibility: visible;
