@@ -129,6 +129,21 @@ function harness(store = makeStore(), cancelImageCapture = (): void => {}): Harn
   return { root, toolbar, controller, store };
 }
 
+it("shows the annotation tools as icons with names in tooltips", () => {
+  const { toolbar, controller } = harness();
+  const buttons = [...toolbar.querySelectorAll<HTMLButtonElement>("button[data-annotation-mode]")];
+  expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Sticky note",
+    "Draw",
+    "Remove",
+  ]);
+  for (const button of buttons) {
+    expect(button.textContent).toBe("");
+    expect(button.title).toBe(button.getAttribute("aria-label"));
+  }
+  controller.destroy();
+});
+
 it("turns off AI image capture before arming the annotation eraser", () => {
   let capturing = true;
   const { root, toolbar, controller } = harness(makeStore(), () => { capturing = false; });

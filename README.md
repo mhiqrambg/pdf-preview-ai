@@ -86,8 +86,9 @@ receives a context window for the selected model from the endpoint.
 
 - **Annotations:** select text to highlight, underline, or strike it out.
   Pick yellow, green, blue, pink, or orange for a highlight; the last color
-  stays selected and the Extracts tab shows each extract's color. Use the
-  annotation tools to pin a sticky note to a page or draw freehand.
+  stays selected and the Extracts tab shows each extract's color. A floating
+  icon toolbar over the page pins a sticky note, draws freehand, or removes
+  what you drew; hover shows each tool's name.
   Markings stay in place when you zoom or reopen the same PDF.
 - **Side Notes:** switch the sidebar from **AI Chat** to **Notes**. A new note
   links to the current page; select its page label to jump back. Notes support

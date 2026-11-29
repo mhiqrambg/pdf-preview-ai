@@ -200,12 +200,9 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const MIN_STROKE_LENGTH = 3;
 const MIN_POINT_GAP = 0.5;
 
-// Inline outline icons in the project's ios7 spirit (1.5px stroke,
-// currentColor). The Icons8 catalog picks for this surface are
-// note/12581, save/18765, trash/1942 and delete-sign/46 in pack "ios7"
-// (see icons8.json); the account has no SVG download allowance, and remote
-// PNGs would break the offline sandboxed viewer and ignore the theme, so
-// these minimal strokes stand in with the same metaphors.
+// The toolbar's three tools use the Icons8 PNGs checked into assets/ as
+// currentColor masks (npm build inlines them). These inline strokes are for the
+// note editor's own controls, where a text button already carries the label.
 const NOTE_ICON = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h6l2.5 2.5v8.5h-8.5z"/><path d="M10 2.5v2.5h2.5M6 8h4M6 10.5h4"/></svg>';
 const CLOSE_ICON = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 const TRASH_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M6.5 4V2.8c0-.4.3-.8.8-.8h1.4c.4 0 .8.4.8.8V4M4 4l.7 9.2c0 .5.4.8.9.8h4.8c.5 0 .9-.3.9-.8L12 4M6.5 7v4M9.5 7v4"/></svg>';
@@ -339,7 +336,7 @@ export class AnnotationController {
   refreshLanguage(): void {
     this.toolbar.setAttribute("aria-label", t("annotations.label"));
     for (const button of this.modeButtons) {
-      button.textContent = t(modeKey(button.dataset.annotationMode as Mode));
+      this.setToolLabel(button, button.dataset.annotationMode as Mode);
     }
     this.refreshDeleteButtons();
     const editor = this.editor;
@@ -399,7 +396,7 @@ export class AnnotationController {
       button.type = "button";
       button.dataset.annotationMode = mode;
       button.setAttribute("aria-pressed", "false");
-      button.textContent = t(modeKey(mode));
+      this.setToolLabel(button, mode);
       button.addEventListener("click", (event) => {
         const next = this.mode === mode ? null : mode;
         this.setMode(next);
@@ -415,6 +412,14 @@ export class AnnotationController {
     }
     this.toolbar.append(this.status);
     this.created.push(this.status);
+  }
+
+  // The toolbar is icon-only; the tool name lives in the tooltip and the
+  // accessible name.
+  private setToolLabel(button: HTMLButtonElement, mode: Mode): void {
+    const label = t(modeKey(mode));
+    button.setAttribute("aria-label", label);
+    button.title = label;
   }
 
   private setMode(mode: Mode | null): void {

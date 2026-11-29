@@ -26,6 +26,13 @@
   --pages-width: 240px;
   --segment-track: #f1f2f4;
   --segment-selected: #fff;
+  --toolbar-bg: #23262c;
+  --toolbar-border: rgb(255 255 255 / 12%);
+  --toolbar-fg: rgb(255 255 255 / 74%);
+  --toolbar-fg-active: #fff;
+  --toolbar-hover: rgb(255 255 255 / 10%);
+  --toolbar-selected: rgb(255 255 255 / 17%);
+  --toolbar-danger: #f0a49d;
 }
 
 :root[data-theme="dark"] {
@@ -44,6 +51,8 @@
   --shadow: 0 15px 40px rgb(0 0 0 / 38%);
   --segment-track: #242529;
   --segment-selected: #35363b;
+  --toolbar-bg: #3a3d44;
+  --toolbar-border: rgb(255 255 255 / 13%);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -63,6 +72,8 @@
     --shadow: 0 15px 40px rgb(0 0 0 / 38%);
     --segment-track: #242529;
     --segment-selected: #35363b;
+    --toolbar-bg: #3a3d44;
+    --toolbar-border: rgb(255 255 255 / 13%);
   }
 }
 
@@ -422,14 +433,98 @@ button.primary:hover { background: var(--accent-hover); }
 .extract-copy:hover { background: var(--surface-muted); color: var(--text); }
 .extract-copy:disabled { opacity: 0.5; cursor: default; }
 
+/* A floating capsule over the page: icon-only tools, one dark surface in both
+   themes, tinted rather than outlined like an AppKit accessory bar. */
 #annotation-tools {
   position: absolute;
-  inset: auto auto var(--space-4) var(--space-4);
+  bottom: var(--space-4);
+  left: 50%;
   z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   max-width: calc(100% - 2 * var(--space-4));
+  padding: 4px;
+  border: 1px solid var(--toolbar-border);
+  border-radius: 999px;
+  background: var(--toolbar-bg);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%), 0 12px 30px rgb(0 0 0 / 26%);
+  transform: translateX(-50%);
 }
 
 #annotation-tools[hidden] { display: none; }
+
+#annotation-tools button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--toolbar-fg);
+  transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+#annotation-tools button::before {
+  content: "";
+  width: 17px;
+  height: 17px;
+  background: currentColor;
+  -webkit-mask: var(--tool-icon) center / 17px 17px no-repeat;
+  mask: var(--tool-icon) center / 17px 17px no-repeat;
+}
+
+#annotation-tools [data-annotation-mode="note"] { --tool-icon: url("./assets/note.png"); }
+#annotation-tools [data-annotation-mode="ink"] { --tool-icon: url("./assets/pencil.png"); }
+#annotation-tools [data-annotation-mode="erase"] {
+  --tool-icon: url("./assets/trash.png");
+  color: var(--toolbar-danger);
+}
+
+#annotation-tools button:hover {
+  background: var(--toolbar-hover);
+  color: var(--toolbar-fg-active);
+}
+
+#annotation-tools button:active {
+  background: var(--toolbar-selected);
+  transform: none;
+}
+
+#annotation-tools button[aria-pressed="true"] {
+  background: var(--toolbar-selected);
+  color: var(--toolbar-fg-active);
+}
+
+#annotation-tools button:disabled {
+  background: transparent;
+  opacity: 0.4;
+}
+
+#annotation-tools button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+#annotation-tools .annotation-status {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--toolbar-border);
+  border-radius: 999px;
+  background: var(--toolbar-bg);
+  color: var(--toolbar-danger);
+  font-size: 12px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+#annotation-tools .annotation-status[hidden] { display: none; }
 
 #viewer-scroll {
   position: relative;
