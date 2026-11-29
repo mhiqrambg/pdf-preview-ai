@@ -2,11 +2,13 @@ import "./styles.css";
 import "./annotations.css";
 import "./sideNotes.css";
 import "katex/dist/katex.min.css";
-import { AnnotationController, isAnnotation } from "./annotations";
-import { createDocumentStore } from "./documentStore";
+import { AnnotationController, isAnnotation, type Annotation } from "./annotations";
+import { createDocumentStore, type DocumentStore } from "./documentStore";
 import { FindController } from "./find";
 import { applyTranslations, resolveLanguage, setLanguage, t } from "./i18n";
 import { ImageSelectionController } from "./imageSelection";
+import { Inspector } from "./inspector";
+import { LibraryPanel, type LibraryDocument } from "./libraryPanel";
 import { PdfViewer, type DocumentText, type PdfViewerState } from "./pdfLoader";
 import { SelectionPopover } from "./selectionPopover";
 import { SidebarController, type SharedDocument } from "./sidebar";
@@ -73,6 +75,37 @@ function requestPassword(incorrect: boolean): Promise<string | null> {
 
 let settingsController!: SettingsController;
 let annotations: AnnotationController | undefined;
+let annotationStore: DocumentStore<Annotation> | undefined;
+const library = new LibraryPanel(requiredElement<HTMLElement>("#library-panel"), (id) => {
+  postMessage("documents", { action: "activate", id });
+});
+// Until the host sends the open-document list, the library still shows the
+// document in this window instead of claiming the library is empty.
+if (documentKey !== null) {
+  library.setDocuments([{ id: documentKey, name: params.get("name") ?? "PDF Preview", current: true }]);
+}
+const inspector = new Inspector(requiredElement<HTMLElement>("#ai-sidebar"), (page) => {
+  viewer.goToPage(page);
+});
+
+function refreshInspector(): void {
+  inspector.renderExtracts(annotationStore?.read() ?? []);
+}
+
+let lastPageCount = -1;
+
+function renderProvenance(pageCount: number): void {
+  if (pageCount === lastPageCount) {
+    return;
+  }
+  lastPageCount = pageCount;
+  inspector.renderProvenance({
+    name: params.get("name") ?? "PDF Preview",
+    pageCount,
+    digest: documentKey,
+  });
+  refreshInspector();
+}
 let sideNotes: SideNotesController | undefined;
 const viewer = new PdfViewer(scrollContainer, pagesContainer, {
   onStateChange(state) {
@@ -92,9 +125,10 @@ const imageSelection = new ImageSelectionController(pagesContainer, (area) => {
   sidebar.attachImage(area);
 });
 if (documentKey !== null && /^[a-f0-9]{64}$/.test(documentKey)) {
+  annotationStore = createDocumentStore("annotations", documentKey, isAnnotation);
   annotations = new AnnotationController(
-    pagesContainer, annotationTools, createDocumentStore("annotations", documentKey, isAnnotation),
-    () => viewer.pageNumber, () => imageSelection.cancel(),
+    pagesContainer, annotationTools, annotationStore,
+    () => viewer.pageNumber, () => imageSelection.cancel(), () => refreshInspector(),
   );
 }
 sidebar = new SidebarController(
@@ -152,12 +186,43 @@ const find = new FindController(pagesContainer, {
   pageElement: (pageNumber) => viewer.pageElement(pageNumber),
 }, (matches) => postMessage("findState", { matches }));
 sidebar.setDocumentName(params.get("name"));
+const documentName = params.get("name");
+const readerTitle = requiredElement<HTMLElement>("#reader-title");
+readerTitle.textContent = documentName ?? "PDF Preview";
+readerTitle.title = documentName ?? "PDF Preview";
+
 applyLanguage();
 
 installBridge();
 
 requiredElement<HTMLButtonElement>("#choose-file-button").addEventListener("click", () => {
   postMessage("chooseFile");
+});
+
+const workspace = requiredElement<HTMLElement>("#workspace");
+const libraryToggle = requiredElement<HTMLButtonElement>("#open-library");
+const inspectorToggle = requiredElement<HTMLButtonElement>("#open-inspector");
+
+function setLibraryOpen(open: boolean): void {
+  workspace.dataset.libraryOpen = String(open);
+  libraryToggle.setAttribute("aria-expanded", String(open));
+}
+
+// On a narrow window the library would cover the page, so start collapsed.
+setLibraryOpen(window.innerWidth > 780);
+libraryToggle.addEventListener("click", () => {
+  setLibraryOpen(workspace.dataset.libraryOpen !== "true");
+});
+requiredElement<HTMLButtonElement>("#close-library").addEventListener("click", () => {
+  setLibraryOpen(false);
+  libraryToggle.focus();
+});
+inspectorToggle.addEventListener("click", () => {
+  sidebar.toggle();
+  inspectorToggle.setAttribute(
+    "aria-expanded",
+    String(workspace.dataset.sidebarOpen === "true"),
+  );
 });
 
 const selectionPopover = new SelectionPopover(
@@ -170,7 +235,7 @@ const selectionPopover = new SelectionPopover(
   (quote) => sidebar.previewSelection(quote),
   (kind, range, quote) => {
     if (annotations !== undefined) {
-      annotations.addMarkup(kind, range);
+      annotations.addMarkup(kind, range, quote);
       sidebar.discardSelectionPreview(quote);
     }
   },
@@ -193,6 +258,7 @@ function postState(state: PdfViewerState): void {
     pageCount: state.pageCount,
     zoom: state.zoom,
   });
+  renderProvenance(state.pageCount);
 }
 
 function startImageCapture(): void {
@@ -237,7 +303,10 @@ function installBridge(): void {
     findNext: (): void => { void find.next(); },
     findPrevious: (): void => { void find.previous(); },
     clearFind: () => find.clear(),
-    setOpenDocuments: (documents: SharedDocument[]) => sidebar.setOpenDocuments(documents),
+    setOpenDocuments: (documents: SharedDocument[]) => {
+      sidebar.setOpenDocuments(documents);
+      library.setDocuments(documents as LibraryDocument[]);
+    },
     receiveDocumentText: (
       id: string,
       text: string | null,
@@ -350,8 +419,10 @@ function applyLanguage(): void {
   setLanguage(language);
   applyTranslations();
   sidebar.refreshLanguage();
+  library.refreshLanguage();
   annotations?.refreshLanguage();
   sideNotes?.refreshLanguage();
+  refreshInspector();
   postMessageHandler("language")?.postMessage({
     preference: settings.language,
     language,

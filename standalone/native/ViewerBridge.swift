@@ -93,6 +93,9 @@ enum BridgeInput {
             languageChanged?(preference, language)
         case "documents":
             if body["action"] as? String == "list" { refreshDocuments() }
+            else if body["action"] as? String == "activate", let id = body["id"] as? String, !id.isEmpty {
+                hub?.activate(id)
+            }
             else if body["action"] as? String == "text", let id = body["id"] as? String, !id.isEmpty {
                 let result = hub?.text(for: id)
                 call("receiveDocumentText", [id, result?.text as Any? ?? NSNull(), result?.pages ?? 0, result?.truncated ?? false])

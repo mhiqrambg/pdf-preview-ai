@@ -595,14 +595,23 @@ export class PdfViewer {
 
   private makePageObserver(): IntersectionObserver {
     return new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
-        if (visible === undefined) {
+      () => {
+        // IntersectionObserver only reports pages that crossed a threshold, so
+        // its ratios go stale when a jump keeps a page inside the same band.
+        // Measuring every page right now keeps the indicator on the page the
+        // reader is actually looking at.
+        const container = this.scrollContainer.getBoundingClientRect();
+        const visible = this.shells
+          .map((shell) => {
+            const rect = shell.getBoundingClientRect();
+            const overlap = Math.min(rect.bottom, container.bottom) - Math.max(rect.top, container.top);
+            return { shell, ratio: overlap / Math.max(1, rect.height) };
+          })
+          .sort((left, right) => right.ratio - left.ratio)[0];
+        if (visible === undefined || visible.ratio <= 0) {
           return;
         }
-        const pageNumber = Number((visible.target as HTMLElement).dataset.pageNumber);
+        const pageNumber = Number(visible.shell.dataset.pageNumber);
         if (Number.isFinite(pageNumber) && pageNumber !== this.currentPage) {
           this.currentPage = pageNumber;
           void this.updateWindow(pageNumber, this.renderGeneration);

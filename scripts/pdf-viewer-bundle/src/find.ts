@@ -35,6 +35,7 @@ export class FindController {
   private occurrences: number[] = [];
   private index = -1;
   private token = 0;
+  private navigation = 0;
 
   constructor(
     private readonly pages: HTMLElement,
@@ -172,12 +173,15 @@ export class FindController {
     if (source === undefined || pageNumber === undefined) {
       return;
     }
+    const navigation = (this.navigation += 1);
     const local = this.occurrences
       .slice(0, index)
       .filter((candidate) => candidate === pageNumber)
       .length;
     await source.ensurePage(pageNumber);
-    if (token !== this.token) {
+    // A search and the next/previous press that follows it can both be in
+    // flight; only the newest one may take the reader to its page.
+    if (token !== this.token || navigation !== this.navigation) {
       return;
     }
     const element = source.pageElement(pageNumber);

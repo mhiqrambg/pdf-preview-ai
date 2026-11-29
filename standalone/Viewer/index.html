@@ -7,24 +7,58 @@
   <link rel="stylesheet" href="./pdf-viewer.css">
 </head>
 <body>
-  <div id="workspace" data-sidebar-open="false">
-    <main id="viewer-scroll" tabindex="-1">
-      <section id="empty-state" class="state">
-        <img
-          class="empty-art"
-          src="./assets/empty-document.png"
-          width="158"
-          height="144"
-          alt=""
-        >
-        <h1 data-i18n="empty.title">Open a PDF</h1>
-        <p data-i18n="empty.body">Choose a file or drop it anywhere in this window.</p>
-        <button id="choose-file-button" type="button" data-i18n="empty.choose">Choose file</button>
-      </section>
-      <p id="status" class="state" role="status" hidden></p>
-      <div id="pages" aria-live="polite" hidden></div>
-    </main>
-    <div id="annotation-tools" hidden></div>
+  <div id="workspace" data-library-open="true" data-sidebar-open="false">
+    <aside id="library-panel" class="library-panel" aria-label="Document library" data-i18n-aria-label="library.label">
+      <header class="panel-header">
+        <strong class="panel-title" data-i18n="library.label">Library</strong>
+        <span id="library-count" class="panel-count"></span>
+        <button id="close-library" class="panel-icon-button" type="button" aria-label="Hide library" data-i18n-aria-label="library.hide" title="Hide library" data-i18n-title="library.hide">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 4L6 8l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </header>
+      <div class="library-controls">
+        <label class="sr-only" for="library-search" data-i18n="library.search">Search documents</label>
+        <div class="library-search-row">
+          <svg class="library-search-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.2 10.2L13.5 13.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <input id="library-search" type="search" placeholder="Search documents" data-i18n-placeholder="library.search" autocomplete="off">
+        </div>
+        <label class="sr-only" for="library-sort" data-i18n="library.sort">Sort documents</label>
+        <select id="library-sort">
+          <option value="name" data-i18n="library.sortName">Name</option>
+          <option value="recent" data-i18n="library.sortRecent">Current first</option>
+        </select>
+      </div>
+      <p id="library-empty" class="panel-hint" data-i18n="library.empty" hidden>No documents open yet.</p>
+      <div id="library-list" class="library-list" role="list"></div>
+    </aside>
+    <div id="reader-column">
+      <header id="reader-bar">
+        <button id="open-library" class="panel-icon-button" type="button" aria-label="Show library" data-i18n-aria-label="library.show" title="Show library" data-i18n-title="library.show" aria-expanded="true">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 3v10" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+        </button>
+        <strong id="reader-title" class="reader-title">PDF Preview</strong>
+        <button id="open-inspector" class="panel-icon-button" type="button" aria-label="Show inspector" data-i18n-aria-label="library.showInspector" title="Show inspector" data-i18n-title="library.showInspector" aria-expanded="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10 3v10" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+        </button>
+      </header>
+      <main id="viewer-scroll" tabindex="-1">
+        <section id="empty-state" class="state">
+          <img
+            class="empty-art"
+            src="./assets/empty-document.png"
+            width="158"
+            height="144"
+            alt=""
+          >
+          <h1 data-i18n="empty.title">Open a PDF</h1>
+          <p data-i18n="empty.body">Choose a file or drop it anywhere in this window.</p>
+          <button id="choose-file-button" type="button" data-i18n="empty.choose">Choose file</button>
+        </section>
+        <p id="status" class="state" role="status" hidden></p>
+        <div id="pages" aria-live="polite" hidden></div>
+      </main>
+      <div id="annotation-tools" hidden></div>
+    </div>
     <div
       id="sidebar-resizer"
       role="separator"
@@ -56,6 +90,8 @@
       <div id="sidebar-tabs" class="sidebar-tabs" role="tablist" aria-label="Sidebar" data-i18n-aria-label="sidebar.tabs" hidden>
         <button id="assistant-tab" type="button" role="tab" aria-selected="true" aria-controls="assistant-panel" data-i18n="sidebar.assistantTab">AI Chat</button>
         <button id="notes-tab" type="button" role="tab" aria-selected="false" aria-controls="notes-panel" tabindex="-1" data-i18n="notes.tab">Notes</button>
+        <button id="extracts-tab" type="button" role="tab" aria-selected="false" aria-controls="extracts-panel" tabindex="-1" data-i18n="library.extracts">Extracts</button>
+        <button id="info-tab" type="button" role="tab" aria-selected="false" aria-controls="info-panel" tabindex="-1" data-i18n="library.info">Info</button>
       </div>
       <div id="assistant-panel" class="assistant-panel" role="tabpanel" aria-labelledby="assistant-tab">
       <section id="history-view" class="history-view" hidden>
@@ -147,6 +183,8 @@
       </div>
       </div>
       <section id="notes-panel" class="notes-panel" role="tabpanel" aria-labelledby="notes-tab" hidden></section>
+      <section id="extracts-panel" class="inspector-panel" role="tabpanel" aria-labelledby="extracts-tab" hidden></section>
+      <section id="info-panel" class="inspector-panel" role="tabpanel" aria-labelledby="info-tab" hidden></section>
     </aside>
   </div>
   <aside id="selection-popover" class="selection-popover" aria-label="Selected text actions" data-i18n-aria-label="selection.aria" hidden>

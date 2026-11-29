@@ -27,6 +27,12 @@ import WebKit
         return (capped, document.pdf.pageCount, text.count > 60_000)
     }
 
+    /// Brings an already-open document forward for the library panel.
+    func activate(_ id: String) {
+        guard let reader = windows.first(where: { $0.documentID == id }) else { return }
+        reader.window?.makeKeyAndOrderFront(nil)
+    }
+
     @discardableResult func newWindow(document: Document? = nil, show: Bool = true,
                                      viewerRoot: URL? = nil, dataStore: WKWebsiteDataStore = .default()) -> ReaderWindow {
         if let document { documents[document.id] = document }

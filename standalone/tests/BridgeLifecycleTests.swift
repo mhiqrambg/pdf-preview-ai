@@ -306,6 +306,42 @@ final class BridgeLifecycleTests: XCTestCase {
         XCTAssertEqual(visible, [])
     }
 
+    @MainActor func testThreePanelWorkspaceKeepsTheReaderPrimaryAndLibraryCollapsible() async throws {
+        _ = NSApplication.shared
+        let hub = DocumentHub()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Viewer")
+        let reader = hub.newWindow(show: false, viewerRoot: root, dataStore: .nonPersistent())
+        defer { reader.closeResources(); reader.window?.close() }
+        let loaded = expectation(description: "Workspace viewer loaded")
+        reader.didLoad = { loaded.fulfill() }
+        await fulfillment(of: [loaded], timeout: 15)
+
+        let layout = try await reader.webView.callAsyncJavaScript("""
+            const end = Date.now() + 5000;
+            while (!window.pdfPreview?.toggleSidebar) {
+                if (Date.now() > end) throw new Error("Workspace bridge unavailable");
+                await new Promise(resolve => setTimeout(resolve, 20));
+            }
+            const workspace = document.querySelector("#workspace");
+            const library = document.querySelector("#library-panel").getBoundingClientRect().width;
+            const readerWidth = document.querySelector("#reader-column").getBoundingClientRect().width;
+            const sidebarClosed = getComputedStyle(document.querySelector("#ai-sidebar")).visibility === "hidden";
+            document.querySelector("#close-library").click();
+            const collapsed = workspace.dataset.libraryOpen;
+            const widened = document.querySelector("#reader-column").getBoundingClientRect().width;
+            return [
+                library > 150,
+                readerWidth > library,
+                sidebarClosed,
+                collapsed === "false",
+                widened > readerWidth,
+                document.querySelector("#library-count").textContent.length > 0,
+            ];
+            """, in: nil, contentWorld: .page) as? [Bool]
+        XCTAssertEqual(layout, [true, true, true, true, true, true])
+    }
+
     @MainActor func testDuplicateRequestAndCancellation() {
         let bridge = ViewerBridge()
         let body: [String: Any] = ["type": "start", "id": "same", "url": "http://127.0.0.1:1/", "method": "GET", "headers": [:]]

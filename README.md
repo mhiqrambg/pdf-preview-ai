@@ -66,7 +66,7 @@ placeholder checksum, and no tap is published. Use the download above.
 - **Ask about the whole PDF.** **+ → Current PDF** attaches the open document as a **Sharing '<file name>'** card, and the question is sent with the text of every page, labelled `--- Page N ---` and capped at 60,000 characters (marked when truncated), so "summarize this document" has something to read. The card clears after sending. A scanned PDF without a text layer is refused with a hint to use **Select from screen**.
 - **Knows where you are.** Every question carries the open document's name and the page in view — for example `Context: the user is reading "a4_500_pages.pdf", page 220 of 500.` — so "which page are we on?" is answered from the reader's position instead of the last line of the document.
 - **Share several open PDFs.** **+** lists **Current PDF** and the other PDFs open in tabs under **Other open PDFs**. Pick the current one, one other, or several at once: the menu stays open while you check them, and each choice appears as its own card above the composer with a × to remove it. On send, the text of every attached document is read — the current one from the page, the others from their open documents — labelled by file name and page, and capped at 60,000 characters together. The request names each document, and the bubble and saved chat keep every card.
-- **A sidebar that behaves.** The assistant opens beside the page, resizes by dragging its edge (or with the arrow keys when focused), and collapses completely. Below 780 points wide it slides over the page instead of squeezing it.
+- **A workspace that behaves.** Reading a PDF uses three columns: the PDFs open in this app on the left, the page in the middle, and the assistant on the right. Search and sort the open documents and click one to bring its window forward; the reader's own buttons collapse either side panel, and the page gets the space back. Below 780 points wide the side panels slide over the page instead of squeezing it, so the page stays the widest thing on screen.
 - **Streamed answers.** Replies stream in as sanitized Markdown with code blocks, lists, tables, and KaTeX math. Stop a reply at any time, or retry a failed one.
 - **Chat sessions per document.** Each PDF keeps its own chats (questions and answers, text only) in local storage. The header shows the open chat's title; the **History** button lists every saved chat with its last activity time and an **Active** badge, and clicking one switches to it. Each row has a × to delete that chat. **New chat** starts a fresh session without deleting the old ones, and clears the draft and attachments. A reply still streaming when you switch chats is saved to the chat that asked for it. Saved messages keep the attachment label and quoted text, so their cards return when you reopen a chat; image thumbnails are shown only while the app is open and are not stored. Settings lists every document with its size, the total stored size, a Delete button per document, and **Clear all**. Up to 10 sessions of 50 exchanges per document and 20 documents are kept.
 - **Any OpenAI-compatible endpoint.** Base URL, API key, and model live in Settings. **Fetch models** fills the model list from the server's `/models` endpoint and keeps it for the composer, so the composer never calls `/models` itself; without a fetch its menu asks you to fetch in Settings. The model field stays free text for servers that do not implement `/models`. The composer's model chip shows a short name (e.g. **DeepSeek Flash**), lists the full ids in its searchable menu, and switches the model without opening Settings.
@@ -90,6 +90,14 @@ receives a context window for the selected model from the endpoint.
 - **Side Notes:** switch the sidebar from **AI Chat** to **Notes**. A new note
   links to the current page; select its page label to jump back. Notes support
   bold, italic, bullets, and checklists, and save as you edit.
+- **Extracts:** the **Extracts** tab lists everything you highlighted,
+  underlined, or struck out, oldest page first. Each entry shows the kind, the
+  text you marked, a page button that jumps there, and a copy button. A mark
+  made before this tab existed still appears, with its page but no text.
+- **Document info:** the **Info** tab shows the file name, page count, and the
+  first twelve characters of the file's identity — the same digest that decides
+  which document owns the notes and markings — and notes that nothing leaves
+  the Mac.
 
 Both features store data locally in the app, not in the PDF. A byte-for-byte
 identical copy shares the same annotations and notes, even under a different

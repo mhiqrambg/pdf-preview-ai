@@ -232,6 +232,21 @@ describe("markupQuads", () => {
 });
 
 describe("AnnotationController markup", () => {
+  it("stores the selected text with the mark so extracts can show it", () => {
+    const { root, controller, store } = harness();
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    controller.mountPage(1, shell, fakeViewport(1));
+    const rects: Rect[] = [{ left: 100, right: 300, top: 200, bottom: 214 }];
+    controller.addMarkup(
+      "underline",
+      { getClientRects: () => rects } as unknown as Range,
+      "  A quoted sentence  ",
+    );
+    expect(store.read()[0]).toMatchObject({ quote: "A quoted sentence" });
+    expect(isAnnotation(store.read()[0])).toBe(true);
+    controller.destroy();
+  });
+
   it("groups a multiline, multipage selection into one mark per page", () => {
     const { root, controller, store } = harness();
     const first = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });

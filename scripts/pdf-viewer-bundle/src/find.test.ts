@@ -102,6 +102,32 @@ describe("FindController", () => {
     expect(ensured).toEqual([1, 1, 1, 2]);
   });
 
+  it("keeps the newest navigation when a search and a next press overlap", async () => {
+    const { pages, source } = pagedDocument("alpha one", "alpha two");
+    const gates: Array<() => void> = [];
+    const slow: FindSource = {
+      ...source,
+      ensurePage: () => new Promise<void>((resolve) => gates.push(resolve)),
+    };
+    const find = new FindController(pages, slow);
+
+    const searching = find.search("alpha");
+    // The search has asked for page 1 and is waiting for it to render.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(gates).toHaveLength(1);
+
+    const nexting = find.next();
+    expect(gates).toHaveLength(2);
+    // Page 2 renders first, so the older search is the one that arrives last.
+    gates[1]?.();
+    await nexting;
+    gates[0]?.();
+    await searching;
+
+    expect(pages.querySelector('[data-page-number="2"] .is-current')?.textContent).toBe("alpha");
+  });
+
   it("falls back to the spans that are on screen when no page source is given", async () => {
     const pages = pagesWithSpans("the PDF", "another PDF here");
     const find = new FindController(pages);

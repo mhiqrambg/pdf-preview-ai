@@ -20,6 +20,8 @@ export interface MarkupAnnotation extends AnnotationBase {
   type: "markup";
   kind: MarkupKind;
   quads: Quad[];
+  /** Selected text, captured so the inspector can list it as an extract. */
+  quote?: string;
 }
 
 export interface NoteAnnotation extends AnnotationBase {
@@ -77,6 +79,7 @@ export function isAnnotation(value: unknown): value is Annotation {
         && Array.isArray(record.quads)
         && record.quads.length > 0
         && record.quads.every(isQuad)
+        && (record.quote === undefined || typeof record.quote === "string")
       );
     case "note":
       return isPoint(record) && typeof record.text === "string";
@@ -201,6 +204,7 @@ export class AnnotationController {
     private readonly store: DocumentStore<Annotation>,
     private readonly getPage: () => number,
     private readonly cancelImageCapture: () => void,
+    private readonly onChange: () => void = () => {},
   ) {
     this.status = document.createElement("p");
     this.status.className = "annotation-status";
@@ -241,8 +245,9 @@ export class AnnotationController {
     }
   }
 
-  addMarkup(kind: MarkupKind, range: Range): void {
+  addMarkup(kind: MarkupKind, range: Range, quote = ""): void {
     const rects = Array.from(range.getClientRects());
+    const text = quote.trim().slice(0, 500);
     let saved = 0;
     let failed = false;
     // Snapshot the keys: refreshPage replaces the current entry.
@@ -276,6 +281,9 @@ export class AnnotationController {
         kind,
         quads,
       };
+      if (text.length > 0) {
+        annotation.quote = text;
+      }
       try {
         this.store.upsert(annotation);
         saved += 1;
@@ -737,6 +745,7 @@ export class AnnotationController {
   }
 
   private refreshPage(page: number): void {
+    this.onChange();
     const entry = this.liveEntry(page);
     if (entry !== null) {
       this.mountPage(page, entry.shell, entry.viewport);
@@ -813,6 +822,8 @@ export class AnnotationController {
         .forEach((element) => element.remove());
       if (entry !== undefined) {
         this.refreshPage(entry.page);
+      } else {
+        this.onChange();
       }
     } catch {
       this.showStatus(t("annotations.deleteFailed"));
