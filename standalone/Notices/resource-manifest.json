@@ -7,7 +7,7 @@
   {
     "source": "pdf-preview-ai/PDFViewer/pdf-viewer.js",
     "output": "Viewer/pdf-viewer.js",
-    "sha256": "e288668c7e09ce6d981a7966aba3ed7806d5a72b988970e343842965bad50243"
+    "sha256": "f5eccd1b6e6bbde1d73966373052a86c68b76f6b06b7995347b17bf705d4acbe"
   },
   {
     "source": "pdf-preview-ai/PDFViewer/pdf-viewer.css",

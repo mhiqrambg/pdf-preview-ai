@@ -667,4 +667,24 @@ describe("AnnotationController markup", () => {
     expect(store.read()).toHaveLength(1);
     controller.destroy();
   });
+
+  it("drops the erase badge even when its page re-rendered mid-click", () => {
+    const store = makeStore();
+    store.upsert({ id: "one", page: 1, type: "note", x: 100, y: 200, text: "First" });
+    const { root, toolbar, controller } = harness(store);
+    const shell = pageShell(root, 1, { left: 0, top: 0, right: 600, bottom: 800 });
+    controller.mountPage(1, shell, fakeViewport(1));
+    clickToolbar(toolbar, "erase");
+    const badge = shell.querySelector<HTMLButtonElement>(".annotation-delete");
+    expect(badge).not.toBeNull();
+
+    // A re-render detaches the overlay layer while its badges are still on
+    // screen, so the page entry is stale when the click's refresh runs.
+    shell.querySelector(".annotation-layer")?.remove();
+
+    badge?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(store.read()).toEqual([]);
+    expect(shell.querySelector(".annotation-delete")).toBeNull();
+    controller.destroy();
+  });
 });

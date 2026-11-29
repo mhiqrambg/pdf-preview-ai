@@ -805,6 +805,12 @@ export class AnnotationController {
     try {
       this.store.remove(id);
       this.clearStatus();
+      // A re-render can detach the overlay layer while its badges and note
+      // markers are still on screen; refreshPage cannot reach those, so drop
+      // them by id or the deleted item keeps a clickable, dead control.
+      this.root
+        .querySelectorAll<HTMLElement>(`[data-annotation-id="${escapeAnnotationId(id)}"]`)
+        .forEach((element) => element.remove());
       if (entry !== undefined) {
         this.refreshPage(entry.page);
       }
