@@ -285,6 +285,7 @@ export class SettingsController {
 
   private readSettings(): AISettings {
     return {
+      ...this.getSettings(),
       baseUrl: this.baseUrl.value.trim(),
       apiKey: this.apiKey.value,
       model: this.model.value.trim(),

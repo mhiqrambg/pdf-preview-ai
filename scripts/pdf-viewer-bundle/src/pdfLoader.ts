@@ -117,6 +117,12 @@ export function joinPageTexts(
   return { text: parts.join("").trim(), pages: pages.length, truncated };
 }
 
+export interface OutlineEntry {
+  title: string;
+  page: number | null;
+  children: OutlineEntry[];
+}
+
 export interface PdfViewerState {
   pageNumber: number;
   pageCount: number;
@@ -229,6 +235,27 @@ export class PdfViewer {
     await this.setZoom(calculateFitScale(this.scrollContainer.clientWidth, viewport.width, 48));
   }
 
+  /** Draws one page into a small canvas for the page list. */
+  async drawThumbnail(pageNumber: number, canvas: HTMLCanvasElement, width: number): Promise<void> {
+    const pdf = this.document;
+    if (pdf === null) {
+      return;
+    }
+    const page = await pdf.getPage(pageNumber);
+    const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+    const outputScale = window.devicePixelRatio || 1;
+    const size = calculateCanvasSize(viewport.width, viewport.height, outputScale);
+    canvas.width = size.pixelWidth;
+    canvas.height = size.pixelHeight;
+    canvas.style.width = `${size.cssWidth}px`;
+    canvas.style.height = `${size.cssHeight}px`;
+    await page.render({
+      canvas,
+      viewport,
+      transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
+    }).promise;
+  }
+
   goToPage(pageNumber: number): void {
     const pageCount = this.document?.numPages ?? 1;
     this.currentPage = clampPageNumber(pageNumber, pageCount);
@@ -246,6 +273,38 @@ export class PdfViewer {
 
   previousPage(): void {
     this.goToPage(this.currentPage - 1);
+  }
+
+  /** The PDF's own bookmarks, each with the page it points at. */
+  async outline(): Promise<OutlineEntry[]> {
+    const pdf = this.document;
+    if (pdf === null) {
+      return [];
+    }
+    // PDF.js resolves null, not an empty array, when the PDF has no bookmarks.
+    const raw = (await pdf.getOutline()) ?? [];
+    const resolve = async (nodes: typeof raw): Promise<OutlineEntry[]> => {
+      const entries: OutlineEntry[] = [];
+      for (const node of nodes) {
+        let page: number | null = null;
+        try {
+          const dest = typeof node.dest === "string" ? await pdf.getDestination(node.dest) : node.dest;
+          const ref = Array.isArray(dest) ? dest[0] : null;
+          if (ref !== null && typeof ref === "object") {
+            page = (await pdf.getPageIndex(ref)) + 1;
+          }
+        } catch {
+          page = null;
+        }
+        entries.push({
+          title: node.title,
+          page,
+          children: await resolve(node.items as typeof raw),
+        });
+      }
+      return entries;
+    };
+    return resolve(raw);
   }
 
   async documentText(): Promise<DocumentText> {

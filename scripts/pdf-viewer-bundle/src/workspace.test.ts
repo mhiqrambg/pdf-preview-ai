@@ -3,53 +3,52 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import html from "./index.html?raw";
 import { Inspector } from "./inspector";
-import { LibraryPanel } from "./libraryPanel";
+import { ThumbnailPanel } from "./thumbnails";
 
 beforeEach(() => {
   document.body.innerHTML = html;
 });
 
-function library(onActivate = (): void => {}): LibraryPanel {
-  return new LibraryPanel(document.querySelector<HTMLElement>("#library-panel")!, onActivate);
+function thumbnails(draw = vi.fn(), go = vi.fn()) {
+  const panel = new ThumbnailPanel(document.querySelector<HTMLElement>("#pages-view")!, {
+    drawThumbnail: async (page, canvas, width) => {
+      draw(page, canvas, width);
+    },
+    goToPage: go,
+  });
+  return { panel, draw, go };
 }
 
-it("lists open documents, filters them by search and marks the current one", () => {
-  const panel = library();
-  panel.setDocuments([
-    { id: "a", name: "Attention Is All You Need.pdf", current: true },
-    { id: "b", name: "Scaling Laws.pdf", current: false },
-  ]);
-  const items = document.querySelectorAll<HTMLElement>(".library-item");
-  expect(items).toHaveLength(2);
-  expect(items[0]?.getAttribute("aria-current")).toBe("true");
-  expect(document.querySelector("#library-count")?.textContent).toContain("2");
+it("lists one thumbnail per page and marks the page in view", () => {
+  const { panel, draw, go } = thumbnails();
+  panel.setDocument(3);
 
-  const search = document.querySelector<HTMLInputElement>("#library-search")!;
-  search.value = "scaling";
-  search.dispatchEvent(new Event("input"));
-  expect(document.querySelectorAll(".library-item")).toHaveLength(1);
-  expect(document.querySelector("#library-count")?.textContent).toContain("1");
+  const items = document.querySelectorAll<HTMLElement>(".thumbnail");
+  expect(items).toHaveLength(3);
+  expect(draw).toHaveBeenCalledTimes(3);
+  expect(document.querySelector<HTMLElement>("#thumbnail-empty")?.hidden).toBe(true);
+
+  panel.setCurrent(2);
+  expect(items[1]?.getAttribute("aria-current")).toBe("true");
+  expect(items[0]?.getAttribute("aria-current")).toBe("false");
+
+  items[2]?.click();
+  expect(go).toHaveBeenCalledWith(3);
 });
 
-it("activates the document that was clicked", () => {
-  const activate = vi.fn();
-  const panel = library(activate);
-  panel.setDocuments([{ id: "doc-1", name: "One.pdf", current: false }]);
-  document.querySelector<HTMLElement>(".library-item")!.click();
-  expect(activate).toHaveBeenCalledWith("doc-1");
+it("clears the list when the document goes away", () => {
+  const { panel } = thumbnails();
+  panel.setDocument(2);
+  panel.setDocument(0);
+  expect(document.querySelectorAll(".thumbnail")).toHaveLength(0);
+  expect(document.querySelector<HTMLElement>("#thumbnail-empty")?.hidden).toBe(false);
 });
 
-it("shows the current document first when sorted by recency", () => {
-  const panel = library();
-  panel.setDocuments([
-    { id: "a", name: "Alpha.pdf", current: false },
-    { id: "b", name: "Beta.pdf", current: true },
-  ]);
-  const sort = document.querySelector<HTMLSelectElement>("#library-sort")!;
-  sort.value = "recent";
-  sort.dispatchEvent(new Event("change"));
-  const items = document.querySelectorAll<HTMLElement>(".library-item");
-  expect(items[0]?.dataset.documentId).toBe("b");
+it("keeps the close button beside the segmented control, not inside it", () => {
+  const nav = document.querySelector("#sidebar-tabs")?.parentElement;
+  expect(nav?.querySelectorAll(":scope > .sidebar-tabs > button")).toHaveLength(4);
+  expect(nav?.querySelector(":scope > #close-sidebar")).not.toBeNull();
+  expect(document.querySelector("#sidebar-tabs #close-sidebar")).toBeNull();
 });
 
 it("lists marked-up text as extracts with a page jump", () => {
@@ -80,6 +79,30 @@ it("lists marked-up text as extracts with a page jump", () => {
   );
   document.querySelector<HTMLElement>(".extract-page")!.click();
   expect(go).toHaveBeenCalledWith(3);
+});
+
+it("renames an extract from its title field", () => {
+  const onTitle = vi.fn();
+  const inspector = new Inspector(
+    document.querySelector<HTMLElement>("#ai-sidebar")!,
+    () => {},
+    onTitle,
+  );
+  inspector.renderExtracts([
+    {
+      id: "m1",
+      page: 3,
+      type: "markup",
+      kind: "highlight",
+      quads: [],
+      quote: "Attention is all you need",
+    },
+  ]);
+  const input = document.querySelector<HTMLInputElement>(".extract-title")!;
+  expect(input.value).toBe("");
+  input.value = "Transformers";
+  input.dispatchEvent(new Event("change"));
+  expect(onTitle).toHaveBeenCalledWith("m1", "Transformers");
 });
 
 it("says how to collect an extract when there are none", () => {

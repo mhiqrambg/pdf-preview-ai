@@ -324,22 +324,37 @@ final class BridgeLifecycleTests: XCTestCase {
                 await new Promise(resolve => setTimeout(resolve, 20));
             }
             const workspace = document.querySelector("#workspace");
-            const library = document.querySelector("#library-panel").getBoundingClientRect().width;
+            const panel = document.querySelector("#library-panel");
+            const library = panel.getBoundingClientRect().width;
             const readerWidth = document.querySelector("#reader-column").getBoundingClientRect().width;
             const sidebarClosed = getComputedStyle(document.querySelector("#ai-sidebar")).visibility === "hidden";
-            document.querySelector("#close-library").click();
+            const tabs = document.querySelector("#library-tabs");
+            const close = document.querySelector("#close-library");
+            const navRow = close.parentElement === tabs.parentElement
+                && close.getBoundingClientRect().top === tabs.getBoundingClientRect().top;
+            document.querySelector("#pages-tab").click();
+            const pagesShown = !document.querySelector("#pages-view").hidden
+                && document.querySelector("#library-view").hidden;
+            document.querySelector("#outline-tab").click();
+            const outlineShown = !document.querySelector("#outline-view").hidden
+                && document.querySelector("#pages-view").hidden;
+            close.click();
             const collapsed = workspace.dataset.libraryOpen;
             const widened = document.querySelector("#reader-column").getBoundingClientRect().width;
             return [
-                library > 150,
+                library === 240,
                 readerWidth > library,
                 sidebarClosed,
+                document.querySelectorAll("#library-tabs [role=tab]").length === 3,
+                navRow,
+                pagesShown,
+                outlineShown,
                 collapsed === "false",
                 widened > readerWidth,
-                document.querySelector("#library-count").textContent.length > 0,
+                document.querySelector("#thumbnail-empty").hidden === false,
             ];
             """, in: nil, contentWorld: .page) as? [Bool]
-        XCTAssertEqual(layout, [true, true, true, true, true, true])
+        XCTAssertEqual(layout, Array(repeating: true, count: 10))
     }
 
     @MainActor func testDuplicateRequestAndCancellation() {

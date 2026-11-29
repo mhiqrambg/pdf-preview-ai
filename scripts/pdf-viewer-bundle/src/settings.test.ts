@@ -38,6 +38,7 @@ describe("settings persistence", () => {
   it("saves and loads all supported fields", () => {
     const storage = new MemoryStorage();
     const settings = {
+      ...DEFAULT_SETTINGS,
       baseUrl: "https://example.test/v1",
       apiKey: "key",
       model: "model",

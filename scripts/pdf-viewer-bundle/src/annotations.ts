@@ -22,6 +22,8 @@ export interface MarkupAnnotation extends AnnotationBase {
   quads: Quad[];
   /** Selected text, captured so the inspector can list it as an extract. */
   quote?: string;
+  /** Title the reader gives the extract; empty means untitled. */
+  title?: string;
 }
 
 export interface NoteAnnotation extends AnnotationBase {
@@ -80,6 +82,7 @@ export function isAnnotation(value: unknown): value is Annotation {
         && record.quads.length > 0
         && record.quads.every(isQuad)
         && (record.quote === undefined || typeof record.quote === "string")
+        && (record.title === undefined || typeof record.title === "string")
       );
     case "note":
       return isPoint(record) && typeof record.text === "string";

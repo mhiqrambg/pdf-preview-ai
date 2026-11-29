@@ -23,6 +23,7 @@ export class Inspector {
   constructor(
     private readonly root: HTMLElement,
     private readonly goToPage: (page: number) => void,
+    private readonly onTitle: (id: string, title: string) => void = () => {},
   ) {
     this.root.addEventListener("click", (event) => {
       const target = event.target as Element;
@@ -98,6 +99,22 @@ export class Inspector {
       const item = document.createElement("article");
       item.className = "extract-item";
 
+      const title = document.createElement("input");
+      title.type = "text";
+      title.className = "extract-title";
+      title.value = mark.title ?? "";
+      title.placeholder = t("library.addTitle");
+      title.setAttribute("aria-label", t("library.extractTitle"));
+      title.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          title.blur();
+        } else if (event.key === "Escape") {
+          title.value = mark.title ?? "";
+          title.blur();
+        }
+      });
+      title.addEventListener("change", () => this.onTitle(mark.id, title.value.trim()));
+
       const head = document.createElement("div");
       head.className = "extract-head";
       const kind = document.createElement("span");
@@ -127,7 +144,7 @@ export class Inspector {
       copy.append(label);
       actions.append(copy);
 
-      item.append(head, quote, actions);
+      item.append(title, head, quote, actions);
       body.append(item);
     }
   }

@@ -8,14 +8,20 @@ import { FindController } from "./find";
 import { applyTranslations, resolveLanguage, setLanguage, t } from "./i18n";
 import { ImageSelectionController } from "./imageSelection";
 import { Inspector } from "./inspector";
+import { LibraryNav } from "./libraryNav";
 import { LibraryPanel, type LibraryDocument } from "./libraryPanel";
+import { loadLibrary, recordDocument, saveLibrary, type LibraryData } from "./libraryStore";
+import { OutlinePanel } from "./outlinePanel";
+import { ThumbnailPanel } from "./thumbnails";
 import { PdfViewer, type DocumentText, type PdfViewerState } from "./pdfLoader";
 import { SelectionPopover } from "./selectionPopover";
 import { SidebarController, type SharedDocument } from "./sidebar";
 import { SidebarPanels } from "./sidebarPanels";
 import { SideNotesController, isSideNote } from "./sideNotes";
 import { SettingsController } from "./settingsView";
-import { loadSettings, saveSettings, type ThemeMode } from "./settings";
+import {
+  loadSettings, saveSettings, MAX_LIBRARY_WIDTH, MIN_LIBRARY_WIDTH, type ThemeMode,
+} from "./settings";
 
 function requiredElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -76,16 +82,43 @@ function requestPassword(incorrect: boolean): Promise<string | null> {
 let settingsController!: SettingsController;
 let annotations: AnnotationController | undefined;
 let annotationStore: DocumentStore<Annotation> | undefined;
-const library = new LibraryPanel(requiredElement<HTMLElement>("#library-panel"), (id) => {
-  postMessage("documents", { action: "activate", id });
+let libraryData: LibraryData = loadLibrary();
+const libraryPanel = new LibraryPanel(requiredElement<HTMLElement>("#library-panel"), {
+  activate: (id) => postMessage("documents", { action: "activate", id }),
+  onData: (data) => {
+    libraryData = data;
+    saveLibrary(data);
+  },
+  onSource: (source) => {
+    settings = { ...settings, librarySource: source };
+    saveSettings(settings);
+  },
 });
-// Until the host sends the open-document list, the library still shows the
-// document in this window instead of claiming the library is empty.
-if (documentKey !== null) {
-  library.setDocuments([{ id: documentKey, name: params.get("name") ?? "PDF Preview", current: true }]);
-}
+libraryPanel.setData(libraryData);
+libraryPanel.setSource(settings.librarySource);
+new LibraryNav(
+  requiredElement<HTMLElement>("#library-panel"),
+  settings.libraryTab,
+  (tab) => {
+    settings = { ...settings, libraryTab: tab };
+    saveSettings(settings);
+  },
+);
+const thumbnails = new ThumbnailPanel(requiredElement<HTMLElement>("#pages-view"), {
+  drawThumbnail: (page, canvas, width) => viewer.drawThumbnail(page, canvas, width),
+  goToPage: (page) => viewer.goToPage(page),
+});
+const outlinePanel = new OutlinePanel(requiredElement<HTMLElement>("#outline-view"), (page) => {
+  viewer.goToPage(page);
+});
 const inspector = new Inspector(requiredElement<HTMLElement>("#ai-sidebar"), (page) => {
   viewer.goToPage(page);
+}, (id, title) => {
+  const mark = annotationStore?.read().find((item) => item.id === id);
+  if (mark !== undefined && mark.type === "markup") {
+    annotationStore?.upsert({ ...mark, title });
+  }
+  refreshInspector();
 });
 
 function refreshInspector(): void {
@@ -217,6 +250,49 @@ requiredElement<HTMLButtonElement>("#close-library").addEventListener("click", (
   setLibraryOpen(false);
   libraryToggle.focus();
 });
+
+function libraryWidth(value: number): number {
+  return Math.min(MAX_LIBRARY_WIDTH, Math.max(MIN_LIBRARY_WIDTH, Math.round(value)));
+}
+
+function applyLibraryWidth(width: number): void {
+  workspace.style.setProperty("--library-width", `${width}px`);
+  libraryResizer.setAttribute("aria-valuenow", String(width));
+}
+function setLibraryWidth(width: number): void {
+  settings = { ...settings, libraryWidth: width };
+  saveSettings(settings);
+  applyLibraryWidth(width);
+}
+const libraryResizer = requiredElement<HTMLElement>("#library-resizer");
+applyLibraryWidth(settings.libraryWidth);
+libraryResizer.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+    return;
+  }
+  event.preventDefault();
+  setLibraryWidth(libraryWidth(settings.libraryWidth + (event.key === "ArrowRight" ? 16 : -16)));
+});
+libraryResizer.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  const startX = event.clientX;
+  const startWidth = settings.libraryWidth;
+  let width = startWidth;
+  libraryResizer.setPointerCapture(event.pointerId);
+  const move = (moveEvent: PointerEvent): void => {
+    width = libraryWidth(startWidth + moveEvent.clientX - startX);
+    applyLibraryWidth(width);
+  };
+  const end = (): void => {
+    libraryResizer.removeEventListener("pointermove", move);
+    libraryResizer.removeEventListener("pointerup", end);
+    libraryResizer.removeEventListener("pointercancel", end);
+    setLibraryWidth(width);
+  };
+  libraryResizer.addEventListener("pointermove", move);
+  libraryResizer.addEventListener("pointerup", end);
+  libraryResizer.addEventListener("pointercancel", end);
+});
 inspectorToggle.addEventListener("click", () => {
   sidebar.toggle();
   inspectorToggle.setAttribute(
@@ -259,6 +335,27 @@ function postState(state: PdfViewerState): void {
     zoom: state.zoom,
   });
   renderProvenance(state.pageCount);
+  thumbnails.setDocument(state.pageCount);
+  thumbnails.setCurrent(state.pageNumber);
+  recordReading(state);
+}
+
+function recordReading(state: PdfViewerState): void {
+  if (documentKey === null || state.pageCount === 0) {
+    return;
+  }
+  const entry = libraryData.entries.find((item) => item.digest === documentKey);
+  if (entry !== undefined && entry.progress === state.pageNumber && entry.pages === state.pageCount) {
+    return;
+  }
+  libraryData = recordDocument(libraryData, {
+    digest: documentKey,
+    name: params.get("name") ?? "PDF",
+    pages: state.pageCount,
+    progress: state.pageNumber,
+  });
+  saveLibrary(libraryData);
+  libraryPanel.setData(libraryData);
 }
 
 function startImageCapture(): void {
@@ -305,7 +402,7 @@ function installBridge(): void {
     clearFind: () => find.clear(),
     setOpenDocuments: (documents: SharedDocument[]) => {
       sidebar.setOpenDocuments(documents);
-      library.setDocuments(documents as LibraryDocument[]);
+      libraryPanel.setOpenDocuments(documents as LibraryDocument[]);
     },
     receiveDocumentText: (
       id: string,
@@ -367,8 +464,11 @@ async function loadBytes(data: Uint8Array): Promise<void> {
   emptyState.hidden = true;
 
   try {
+    thumbnails.reset();
+    outlinePanel.render([]);
     pagesContainer.hidden = false;
     await viewer.load(data);
+    outlinePanel.render(await viewer.outline());
     if (sideNotes === undefined && documentKey !== null && /^[a-f0-9]{64}$/.test(documentKey)) {
       sideNotes = new SideNotesController(
         notesPanel, createDocumentStore("notes", documentKey, isSideNote),
@@ -419,7 +519,9 @@ function applyLanguage(): void {
   setLanguage(language);
   applyTranslations();
   sidebar.refreshLanguage();
-  library.refreshLanguage();
+  thumbnails.refreshLanguage();
+  libraryPanel.refreshLanguage();
+  outlinePanel.refreshLanguage();
   annotations?.refreshLanguage();
   sideNotes?.refreshLanguage();
   refreshInspector();

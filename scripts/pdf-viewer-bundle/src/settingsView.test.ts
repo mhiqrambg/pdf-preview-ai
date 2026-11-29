@@ -129,6 +129,7 @@ describe("SettingsController", () => {
     document.querySelector<HTMLFormElement>("#settings-form")!.requestSubmit();
 
     expect(saved).toEqual([{
+      ...DEFAULT_SETTINGS,
       baseUrl: "https://example.test/v1",
       apiKey: "key",
       model: "new-model",

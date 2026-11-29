@@ -1,6 +1,7 @@
 import { t, type LanguagePreference } from "./i18n";
 
 export type ThemeMode = "system" | "light" | "dark";
+export type LibraryTab = "library" | "pages" | "outline";
 
 export interface AISettings {
   baseUrl: string;
@@ -8,7 +9,14 @@ export interface AISettings {
   model: string;
   theme: ThemeMode;
   language: LanguagePreference;
+  libraryTab: LibraryTab;
+  libraryWidth: number;
+  librarySource: string;
 }
+
+export const DEFAULT_LIBRARY_WIDTH = 240;
+export const MIN_LIBRARY_WIDTH = 200;
+export const MAX_LIBRARY_WIDTH = 320;
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -26,6 +34,9 @@ export const DEFAULT_SETTINGS: AISettings = {
   model: "",
   theme: "system",
   language: "system",
+  libraryTab: "library",
+  libraryWidth: DEFAULT_LIBRARY_WIDTH,
+  librarySource: "all",
 };
 
 export function loadSettings(
@@ -48,6 +59,15 @@ export function loadSettings(
       language: stored.language === "en" || stored.language === "id"
         ? stored.language
         : "system",
+      libraryTab: stored.libraryTab === "pages" || stored.libraryTab === "outline"
+        ? stored.libraryTab
+        : "library",
+      libraryWidth: typeof stored.libraryWidth === "number"
+        && stored.libraryWidth >= MIN_LIBRARY_WIDTH
+        && stored.libraryWidth <= MAX_LIBRARY_WIDTH
+        ? stored.libraryWidth
+        : DEFAULT_LIBRARY_WIDTH,
+      librarySource: typeof stored.librarySource === "string" ? stored.librarySource : "all",
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
