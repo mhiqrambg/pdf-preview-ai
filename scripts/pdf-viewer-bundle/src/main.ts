@@ -1,5 +1,6 @@
 import "./styles.css";
 import "./annotations.css";
+import "./sideNotes.css";
 import "katex/dist/katex.min.css";
 import { AnnotationController, isAnnotation } from "./annotations";
 import { createDocumentStore } from "./documentStore";
@@ -10,6 +11,7 @@ import { PdfViewer, type DocumentText, type PdfViewerState } from "./pdfLoader";
 import { SelectionPopover } from "./selectionPopover";
 import { SidebarController, type SharedDocument } from "./sidebar";
 import { SidebarPanels } from "./sidebarPanels";
+import { SideNotesController, isSideNote } from "./sideNotes";
 import { SettingsController } from "./settingsView";
 import { loadSettings, saveSettings, type ThemeMode } from "./settings";
 
@@ -28,6 +30,7 @@ const status = requiredElement<HTMLElement>("#status");
 const annotationTools = requiredElement<HTMLElement>("#annotation-tools");
 const selectionMarkup = requiredElement<HTMLElement>("#selection-markup");
 const sidebarPanels = new SidebarPanels(requiredElement<HTMLElement>("#ai-sidebar"));
+const notesPanel = requiredElement<HTMLElement>("#notes-panel");
 const params = new URLSearchParams(window.location.search);
 const documentKey = params.get("documentKey");
 let settings = loadSettings();
@@ -70,6 +73,7 @@ function requestPassword(incorrect: boolean): Promise<string | null> {
 
 let settingsController!: SettingsController;
 let annotations: AnnotationController | undefined;
+let sideNotes: SideNotesController | undefined;
 const viewer = new PdfViewer(scrollContainer, pagesContainer, {
   onStateChange(state) {
     postState(state);
@@ -164,10 +168,10 @@ const selectionPopover = new SelectionPopover(
     sidebar.handleSelectionRequest(request);
   },
   (quote) => sidebar.previewSelection(quote),
-  (kind, range) => {
+  (kind, range, quote) => {
     if (annotations !== undefined) {
       annotations.addMarkup(kind, range);
-      sidebar.discardSelectionPreview(range.toString());
+      sidebar.discardSelectionPreview(quote);
     }
   },
 );
@@ -177,6 +181,7 @@ window.addEventListener("beforeunload", () => {
   selectionPopover.destroy();
   settingsController.destroy();
   annotations?.destroy();
+  sideNotes?.destroy();
   void viewer.destroy();
 });
 
@@ -295,14 +300,22 @@ async function loadBytes(data: Uint8Array): Promise<void> {
   try {
     pagesContainer.hidden = false;
     await viewer.load(data);
+    if (sideNotes === undefined && documentKey !== null && /^[a-f0-9]{64}$/.test(documentKey)) {
+      sideNotes = new SideNotesController(
+        notesPanel, createDocumentStore("notes", documentKey, isSideNote),
+        () => viewer.pageNumber, (page) => viewer.goToPage(page),
+      );
+    }
     status.hidden = true;
     annotationTools.hidden = selectionMarkup.hidden = annotations === undefined;
+    sidebarPanels.setNotesAvailable(sideNotes !== undefined);
   } catch (error) {
     showError(messageFrom(error));
   }
 }
 
 function showEmpty(): void {
+  disableDocumentTools();
   pagesContainer.hidden = true;
   status.hidden = true;
   emptyState.hidden = false;
@@ -310,12 +323,17 @@ function showEmpty(): void {
 }
 
 function showError(message: string): void {
-  annotationTools.hidden = selectionMarkup.hidden = true;
-  annotations?.cancelMode();
+  disableDocumentTools();
   pagesContainer.hidden = true;
   emptyState.hidden = true;
   status.textContent = message;
   status.hidden = false;
+}
+
+function disableDocumentTools(): void {
+  annotationTools.hidden = selectionMarkup.hidden = true;
+  annotations?.cancelMode();
+  sidebarPanels.setNotesAvailable(false);
 }
 
 function applyTheme(theme: ThemeMode): void {
@@ -333,6 +351,7 @@ function applyLanguage(): void {
   applyTranslations();
   sidebar.refreshLanguage();
   annotations?.refreshLanguage();
+  sideNotes?.refreshLanguage();
   postMessageHandler("language")?.postMessage({
     preference: settings.language,
     language,

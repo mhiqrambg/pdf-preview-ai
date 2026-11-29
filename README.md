@@ -82,6 +82,21 @@ The counter next to the model estimates input tokens for the draft,
 attachments, and conversation. It shows a percentage only if **Fetch models**
 receives a context window for the selected model from the endpoint.
 
+### Annotations and personal notes
+
+- **Annotations:** select text to highlight, underline, or strike it out.
+  Use the annotation tools to pin a sticky note to a page or draw freehand.
+  Markings stay in place when you zoom or reopen the same PDF.
+- **Side Notes:** switch the sidebar from **AI Chat** to **Notes**. A new note
+  links to the current page; select its page label to jump back. Notes support
+  bold, italic, bullets, and checklists, and save as you edit.
+
+Both features store data locally in the app, not in the PDF. A byte-for-byte
+identical copy shares the same annotations and notes, even under a different
+filename; an edited PDF is treated as a new document. Notes and annotations
+are not included in chat requests. There is no PDF export or sync. Clearing
+the app's web data removes them, and a full store can prevent new saves.
+
 ## Requirements
 
 - macOS 15 or later

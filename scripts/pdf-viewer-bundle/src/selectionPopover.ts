@@ -96,7 +96,7 @@ export class SelectionPopover {
     private readonly element: HTMLElement,
     private readonly onRequest: (request: SelectionRequest) => void,
     private readonly onSelect?: (quote: string) => void,
-    private readonly onMarkup?: (kind: MarkupKind, range: Range) => void,
+    private readonly onMarkup?: (kind: MarkupKind, range: Range, quote: string) => void,
   ) {
     const input = element.querySelector<HTMLInputElement>("[data-custom-question]");
     if (input === null) {
@@ -157,8 +157,8 @@ export class SelectionPopover {
     const markup = (event.target as Element).closest<HTMLButtonElement>("[data-markup-action]");
     const kind = markup?.dataset.markupAction;
     if (isMarkupKind(kind)) {
-      if (this.onMarkup !== undefined && this.range !== null) {
-        this.onMarkup(kind, this.range);
+      if (this.onMarkup !== undefined && this.range !== null && this.context !== null) {
+        this.onMarkup(kind, this.range, this.context.quote);
       }
       this.hide();
       window.getSelection()?.removeAllRanges();

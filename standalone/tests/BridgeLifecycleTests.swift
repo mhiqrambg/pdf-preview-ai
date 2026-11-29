@@ -173,6 +173,102 @@ final class BridgeLifecycleTests: XCTestCase {
         XCTAssertEqual(reopened, "Local sticky note")
     }
 
+    @MainActor func testSideNoteFormattingAutosavesAndRestoresPageLink() async throws {
+        _ = NSApplication.shared
+        let hub = DocumentHub()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Viewer")
+        let data = try makePDF("Side Notes fixture")
+        let storage = WKWebsiteDataStore.nonPersistent()
+        var readers: [ReaderWindow] = []
+        defer {
+            for reader in readers { reader.closeResources(); reader.window?.close() }
+        }
+        func openFixture() async throws -> ReaderWindow {
+            let url = URL(fileURLWithPath: "/fixture/side-notes.pdf")
+            let document = DocumentHub.Document(url: url, data: data, pdf: try XCTUnwrap(PDFDocument(data: data)))
+            let reader = hub.newWindow(document: document, show: false, viewerRoot: root, dataStore: storage)
+            readers.append(reader)
+            let loaded = expectation(description: "Side Notes viewer loaded in hidden window")
+            reader.didLoad = { loaded.fulfill() }
+            await fulfillment(of: [loaded], timeout: 15)
+            return reader
+        }
+        let openNotes = """
+            const end = Date.now() + 6000;
+            const tabs = document.querySelector("#sidebar-tabs");
+            while (Date.now() < end && tabs?.hidden !== false) {
+              await new Promise(resolve => setTimeout(resolve, 30));
+            }
+            if (!tabs || tabs.hidden) return "Notes unavailable";
+            window.pdfPreview.toggleSidebar();
+            document.querySelector("#notes-tab").click();
+            """
+        let first = try await openFixture()
+        let saved = try await first.webView.callAsyncJavaScript(openNotes + "\n" + """
+            window.pdfPreview.goToPage(2);
+            document.querySelector("[data-side-note-new]").click();
+            const editor = document.querySelector("[data-side-note-body]");
+            editor.innerHTML = "<p>Bold word</p><p>Italic word</p><p>List item</p><p>Task</p>";
+            editor.dispatchEvent(new Event("input", {bubbles: true}));
+            function edit(index, button) {
+              editor.focus();
+              const range = document.createRange();
+              range.selectNodeContents(editor.children[index]);
+              const selection = window.getSelection();
+              selection.removeAllRanges();
+              selection.addRange(range);
+              document.querySelector(button).click();
+            }
+            edit(0, '[data-side-note-format="bold"]');
+            edit(1, '[data-side-note-format="italic"]');
+            edit(2, '[data-side-note-format="bullets"]');
+            edit(3, '[data-side-note-checklist]');
+            const checkbox = editor.querySelector('input[type="checkbox"]');
+            if (!checkbox) return "No checklist: " + editor.innerHTML;
+            checkbox.click();
+            if (!checkbox.checked) return "Checklist did not toggle";
+            if (!editor.querySelector("b, strong") || !editor.querySelector("i, em") ||
+                !Array.from(editor.querySelectorAll("li")).some(item => item.textContent.includes("List item"))) {
+              return "Missing formatting: " + editor.innerHTML;
+            }
+            return document.querySelector("[data-side-note-page-link]").dataset.page;
+            """, in: nil, contentWorld: .page) as? String
+        guard saved == "2" else {
+            XCTFail("Side Note did not save correctly on page 2: \(saved ?? "unknown result")")
+            return
+        }
+
+        let reopened = try await openFixture()
+        let jumped = expectation(description: "Side Note link goes to page 2")
+        let priorState = reopened.bridge.stateChanged
+        var didJump = false
+        reopened.bridge.stateChanged = { state in
+            priorState?(state)
+            if state.page == 2 && !didJump { didJump = true; jumped.fulfill() }
+        }
+        let restored = try await reopened.webView.callAsyncJavaScript(openNotes + "\n" + """
+            const row = document.querySelector("[data-side-note-id]");
+            if (!row) return "No saved note";
+            row.click();
+            const editor = document.querySelector("[data-side-note-body]");
+            const link = document.querySelector("[data-side-note-page-link]");
+            if (editor.querySelector("b, strong")?.textContent !== "Bold word" ||
+                editor.querySelector("i, em")?.textContent !== "Italic word" ||
+                !editor.querySelector('input[type="checkbox"]')?.checked ||
+                !Array.from(editor.querySelectorAll("li")).some(item => item.textContent.includes("List item"))) {
+              return "Autosaved formatting not restored: " + editor.innerHTML;
+            }
+            link.click();
+            return link.dataset.page;
+            """, in: nil, contentWorld: .page) as? String
+        guard restored == "2" else {
+            XCTFail("Side Note did not reopen correctly: \(restored ?? "unknown result")")
+            return
+        }
+        await fulfillment(of: [jumped], timeout: 10)
+    }
+
     @MainActor func testDuplicateRequestAndCancellation() {
         let bridge = ViewerBridge()
         let body: [String: Any] = ["type": "start", "id": "same", "url": "http://127.0.0.1:1/", "method": "GET", "headers": [:]]

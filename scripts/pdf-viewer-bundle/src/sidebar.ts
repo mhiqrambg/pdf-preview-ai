@@ -273,6 +273,8 @@ export function filterModels(models: string[], query: string): string[] {
 export class SidebarController {
   private readonly root: HTMLElement;
   private readonly workspace: HTMLElement;
+  private readonly viewerScroll: HTMLElement;
+  private lastSidebarFocus: HTMLElement | null = null;
   private readonly toggleButton: HTMLButtonElement | null;
   private readonly closeButton: HTMLButtonElement;
   private readonly newChatButton: HTMLButtonElement;
@@ -351,6 +353,7 @@ export class SidebarController {
     this.getSettings = getSettings;
     this.root = requiredElement("#ai-sidebar");
     this.workspace = requiredElement("#workspace");
+    this.viewerScroll = requiredElement("#viewer-scroll");
     this.toggleButton = document.querySelector<HTMLButtonElement>("#ai-toggle");
     this.closeButton = requiredElement("#close-sidebar");
     this.newChatButton = requiredElement("#new-chat");
@@ -705,7 +708,10 @@ export class SidebarController {
       this.close();
     } else {
       this.open();
-      focusTarget.focus();
+      const last = this.lastSidebarFocus;
+      const restore = last !== this.closeButton && this.root.contains(last) &&
+        last?.closest("[hidden]") === null ? last : focusTarget;
+      restore.focus();
     }
   }
 
@@ -713,10 +719,15 @@ export class SidebarController {
     this.workspace.dataset.sidebarOpen = "false";
     this.toggleButton?.setAttribute("aria-expanded", "false");
     this.root.setAttribute("inert", "");
-    this.toggleButton?.focus();
+    (this.toggleButton ?? this.viewerScroll).focus({ preventScroll: true });
   }
 
   private bind(): void {
+    this.root.addEventListener("focusin", (event) => {
+      if (event.target instanceof HTMLElement && event.target !== this.closeButton) {
+        this.lastSidebarFocus = event.target;
+      }
+    });
     this.toggleButton?.addEventListener("click", () => this.toggle());
     this.closeButton.addEventListener("click", () => this.close());
     this.newChatButton.addEventListener("click", () => this.newChat());

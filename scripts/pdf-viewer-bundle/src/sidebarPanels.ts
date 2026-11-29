@@ -44,6 +44,8 @@ export class SidebarPanels {
     if (notes && this.tabs.hidden) {
       return;
     }
+    const outgoing = notes ? this.assistantPanel : this.notesPanel;
+    const moveFocus = outgoing.contains(document.activeElement);
     this.assistantPanel.hidden = notes;
     this.notesPanel.hidden = !notes;
     this.assistantTab.setAttribute("aria-selected", String(!notes));
@@ -55,6 +57,9 @@ export class SidebarPanels {
     }
     for (const element of this.root.querySelectorAll<HTMLElement>("[data-notes-control]")) {
       element.hidden = !notes;
+    }
+    if (moveFocus && !this.tabs.hidden) {
+      (notes ? this.notesTab : this.assistantTab).focus();
     }
   }
 }

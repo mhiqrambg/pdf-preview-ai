@@ -68,3 +68,20 @@ it("focuses the active Notes tab when reopening the reading sidebar", () => {
   sidebar.toggle(panels.notesFocusTarget);
   expect(document.activeElement).toBe(notes);
 });
+
+it("moves focus to the viewer on close and restores the Notes editor on reopen", () => {
+  localStorage.clear();
+  const root = document.querySelector<HTMLElement>("#ai-sidebar")!;
+  const panels = new SidebarPanels(root);
+  const sidebar = new SidebarController(() => DEFAULT_SETTINGS);
+  panels.setNotesAvailable(true);
+  sidebar.open();
+  root.querySelector<HTMLButtonElement>("#notes-tab")!.click();
+  const editor = document.createElement("textarea");
+  root.querySelector("#notes-panel")!.append(editor);
+  editor.focus();
+  sidebar.toggle();
+  expect(document.activeElement?.id).toBe("viewer-scroll");
+  sidebar.toggle(panels.notesFocusTarget);
+  expect(document.activeElement).toBe(editor);
+});

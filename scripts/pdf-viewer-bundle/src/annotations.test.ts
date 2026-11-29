@@ -129,6 +129,15 @@ function harness(store = makeStore(), cancelImageCapture = (): void => {}): Harn
   return { root, toolbar, controller, store };
 }
 
+it("turns off AI image capture before arming the annotation eraser", () => {
+  let capturing = true;
+  const { root, toolbar, controller } = harness(makeStore(), () => { capturing = false; });
+  toolbar.querySelector<HTMLButtonElement>('[data-annotation-mode="erase"]')!.click();
+  expect(root.dataset.annotationMode).toBe("erase");
+  expect(capturing).toBe(false);
+  controller.destroy();
+});
+
 describe("isAnnotation", () => {
   it("accepts stored markup, notes and ink without screen coordinates", () => {
     expect(

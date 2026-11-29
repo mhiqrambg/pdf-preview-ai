@@ -1,5 +1,6 @@
 .annotation-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
   min-height: 28px;
@@ -20,9 +21,9 @@
 }
 
 .annotation-toolbar button[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--surface-muted);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--text);
 }
 
 .annotation-status {

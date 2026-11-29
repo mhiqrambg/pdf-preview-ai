@@ -103,10 +103,12 @@ describe("SelectionPopover markup actions", () => {
     popover.start();
     root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 
+    button.click();
+    expect(onMarkup).not.toHaveBeenCalled();
     button.setAttribute("data-markup-action", "underline");
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
-    expect(onMarkup).toHaveBeenCalledWith("underline", cloned);
+    expect(onMarkup).toHaveBeenCalledWith("underline", cloned, "Hello");
     popover.destroy();
     vi.restoreAllMocks();
   });

@@ -347,7 +347,7 @@ export class AnnotationController {
     } else {
       this.root.dataset.annotationMode = mode;
     }
-    if (mode === "note" || mode === "ink") {
+    if (mode !== null) {
       this.cancelImageCapture();
     }
     this.refreshDeleteButtons();
