@@ -85,7 +85,9 @@ receives a context window for the selected model from the endpoint.
 ### Annotations and personal notes
 
 - **Annotations:** select text to highlight, underline, or strike it out.
-  Use the annotation tools to pin a sticky note to a page or draw freehand.
+  Pick yellow, green, blue, pink, or orange for a highlight; the last color
+  stays selected and the Extracts tab shows each extract's color. Use the
+  annotation tools to pin a sticky note to a page or draw freehand.
   Markings stay in place when you zoom or reopen the same PDF.
 - **Side Notes:** switch the sidebar from **AI Chat** to **Notes**. A new note
   links to the current page; select its page label to jump back. Notes support

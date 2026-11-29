@@ -1,3 +1,4 @@
+import { isHighlightColor, type HighlightColor } from "./annotations";
 import { t, type LanguagePreference } from "./i18n";
 
 export type ThemeMode = "system" | "light" | "dark";
@@ -12,6 +13,7 @@ export interface AISettings {
   libraryTab: LibraryTab;
   libraryWidth: number;
   librarySource: string;
+  highlightColor: HighlightColor;
 }
 
 export const DEFAULT_LIBRARY_WIDTH = 240;
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: AISettings = {
   libraryTab: "library",
   libraryWidth: DEFAULT_LIBRARY_WIDTH,
   librarySource: "all",
+  highlightColor: "yellow",
 };
 
 export function loadSettings(
@@ -68,6 +71,7 @@ export function loadSettings(
         ? stored.libraryWidth
         : DEFAULT_LIBRARY_WIDTH,
       librarySource: typeof stored.librarySource === "string" ? stored.librarySource : "all",
+      highlightColor: isHighlightColor(stored.highlightColor) ? stored.highlightColor : "yellow",
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

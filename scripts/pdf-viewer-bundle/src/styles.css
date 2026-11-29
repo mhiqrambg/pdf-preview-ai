@@ -655,6 +655,15 @@ button.primary:hover { background: var(--accent-hover); }
 
 .outline-label:hover { background: var(--surface-muted); }
 
+.extract-color {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-inline-end: 2px;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+
 .extract-title {
   width: 100%;
   min-height: 24px;
@@ -1005,6 +1014,40 @@ button.primary:hover { background: var(--accent-hover); }
 }
 
 .selection-popover button:hover { background: rgb(255 255 255 / 11%); }
+
+.highlight-colors {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.selection-popover .highlight-color {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 6px;
+}
+
+.highlight-color::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+
+[data-highlight-color="yellow"] { --swatch: #f4c542; }
+[data-highlight-color="green"] { --swatch: #7bc96f; }
+[data-highlight-color="blue"] { --swatch: #63a4ff; }
+[data-highlight-color="pink"] { --swatch: #f48fb1; }
+[data-highlight-color="orange"] { --swatch: #f6a04d; }
+
+.highlight-color[aria-pressed="true"]::before {
+  box-shadow: 0 0 0 2px #20242b, 0 0 0 3.5px rgb(255 255 255 / 85%);
+}
 .selection-popover button:focus-visible,
 .selection-popover input:focus-visible { outline-color: #82b9ff; }
 

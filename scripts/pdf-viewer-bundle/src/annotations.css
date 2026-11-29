@@ -46,7 +46,7 @@
 }
 
 .annotation-highlight polygon {
-  fill: color-mix(in srgb, #f4c542 45%, transparent);
+  fill: color-mix(in srgb, var(--mark-color, #f4c542) 45%, transparent);
 }
 
 .annotation-underline polygon,

@@ -55,6 +55,61 @@ describe("selectedQuote", () => {
   });
 });
 
+describe("SelectionPopover highlight colors", () => {
+  it("passes the picked color with the highlight", () => {
+    const root = document.createElement("div");
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    const span = document.createElement("span");
+    span.textContent = "Hello";
+    textLayer.append(span);
+    root.append(textLayer);
+
+    const popoverElement = document.createElement("aside");
+    const input = document.createElement("input");
+    input.setAttribute("data-custom-question", "");
+    const swatch = document.createElement("button");
+    swatch.setAttribute("data-highlight-color", "green");
+    popoverElement.append(input, swatch);
+
+    const cloned = { marker: "clone" } as unknown as Range;
+    const liveRange = {
+      getBoundingClientRect: () => ({
+        left: 100,
+        top: 100,
+        right: 300,
+        bottom: 120,
+        width: 200,
+        height: 20,
+      }),
+      cloneRange: () => cloned,
+    } as unknown as Range;
+    const selection = {
+      rangeCount: 1,
+      toString: () => "Hello",
+      anchorNode: span.firstChild,
+      focusNode: span.firstChild,
+      getRangeAt: () => liveRange,
+      removeAllRanges: () => {},
+    };
+    vi.spyOn(window, "getSelection").mockReturnValue(selection as unknown as Selection);
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callback(0);
+      return 0;
+    });
+
+    const onMarkup = vi.fn();
+    const popover = new SelectionPopover(root, popoverElement, () => {}, undefined, onMarkup);
+    popover.start();
+    root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+
+    swatch.click();
+    expect(onMarkup).toHaveBeenCalledWith("highlight", cloned, "Hello", "green");
+    popover.destroy();
+    vi.restoreAllMocks();
+  });
+});
+
 describe("SelectionPopover markup actions", () => {
   it("forwards a snapshot of the selected range to the markup callback", () => {
     const root = document.createElement("div");

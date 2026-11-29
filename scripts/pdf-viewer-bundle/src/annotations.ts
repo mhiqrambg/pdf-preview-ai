@@ -4,6 +4,21 @@ import { t, type StringKey } from "./i18n";
 
 export type MarkupKind = "highlight" | "underline" | "strikethrough";
 
+export const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink", "orange"] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
+export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
+  yellow: "#f4c542",
+  green: "#7bc96f",
+  blue: "#63a4ff",
+  pink: "#f48fb1",
+  orange: "#f6a04d",
+};
+
+export function isHighlightColor(value: unknown): value is HighlightColor {
+  return typeof value === "string" && (HIGHLIGHT_COLORS as readonly string[]).includes(value);
+}
+
 export interface Point {
   x: number;
   y: number;
@@ -20,6 +35,8 @@ export interface MarkupAnnotation extends AnnotationBase {
   type: "markup";
   kind: MarkupKind;
   quads: Quad[];
+  /** Highlight ink; absent means yellow. */
+  color?: HighlightColor;
   /** Selected text, captured so the inspector can list it as an extract. */
   quote?: string;
   /** Title the reader gives the extract; empty means untitled. */
@@ -81,6 +98,7 @@ export function isAnnotation(value: unknown): value is Annotation {
         && Array.isArray(record.quads)
         && record.quads.length > 0
         && record.quads.every(isQuad)
+        && (record.color === undefined || isHighlightColor(record.color))
         && (record.quote === undefined || typeof record.quote === "string")
         && (record.title === undefined || typeof record.title === "string")
       );
@@ -248,7 +266,12 @@ export class AnnotationController {
     }
   }
 
-  addMarkup(kind: MarkupKind, range: Range, quote = ""): void {
+  addMarkup(
+    kind: MarkupKind,
+    range: Range,
+    quote = "",
+    color: HighlightColor = "yellow",
+  ): void {
     const rects = Array.from(range.getClientRects());
     const text = quote.trim().slice(0, 500);
     let saved = 0;
@@ -284,6 +307,9 @@ export class AnnotationController {
         kind,
         quads,
       };
+      if (kind === "highlight" && color !== "yellow") {
+        annotation.color = color;
+      }
       if (text.length > 0) {
         annotation.quote = text;
       }
@@ -684,6 +710,9 @@ export class AnnotationController {
         const group = svgElement("g");
         group.classList.add("annotation-mark", `annotation-${annotation.kind}`);
         group.dataset.annotationId = annotation.id;
+        if (annotation.kind === "highlight") {
+          group.style.setProperty("--mark-color", HIGHLIGHT_HEX[annotation.color ?? "yellow"]);
+        }
         for (const quad of annotation.quads) {
           const corners = quad.map((point) => toViewportPoint(entry.viewport, point));
           const polygon = svgElement("polygon");

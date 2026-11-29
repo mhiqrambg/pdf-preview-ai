@@ -1,4 +1,4 @@
-import { isMarkupKind, type MarkupKind } from "./annotations";
+import { isHighlightColor, isMarkupKind, type HighlightColor, type MarkupKind } from "./annotations";
 
 export interface RectLike {
   left: number;
@@ -96,7 +96,12 @@ export class SelectionPopover {
     private readonly element: HTMLElement,
     private readonly onRequest: (request: SelectionRequest) => void,
     private readonly onSelect?: (quote: string) => void,
-    private readonly onMarkup?: (kind: MarkupKind, range: Range, quote: string) => void,
+    private readonly onMarkup?: (
+      kind: MarkupKind,
+      range: Range,
+      quote: string,
+      color?: HighlightColor,
+    ) => void,
   ) {
     const input = element.querySelector<HTMLInputElement>("[data-custom-question]");
     if (input === null) {
@@ -154,6 +159,16 @@ export class SelectionPopover {
   };
 
   private readonly handleClick = (event: Event): void => {
+    const swatch = (event.target as Element).closest<HTMLButtonElement>("[data-highlight-color]");
+    const color = swatch?.dataset.highlightColor;
+    if (isHighlightColor(color)) {
+      if (this.onMarkup !== undefined && this.range !== null && this.context !== null) {
+        this.onMarkup("highlight", this.range, this.context.quote, color);
+      }
+      this.hide();
+      window.getSelection()?.removeAllRanges();
+      return;
+    }
     const markup = (event.target as Element).closest<HTMLButtonElement>("[data-markup-action]");
     const kind = markup?.dataset.markupAction;
     if (isMarkupKind(kind)) {

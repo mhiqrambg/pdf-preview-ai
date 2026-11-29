@@ -1,4 +1,4 @@
-import type { Annotation, MarkupAnnotation } from "./annotations";
+import { HIGHLIGHT_HEX, type Annotation, type MarkupAnnotation } from "./annotations";
 import { t } from "./i18n";
 
 export interface Provenance {
@@ -117,6 +117,13 @@ export class Inspector {
 
       const head = document.createElement("div");
       head.className = "extract-head";
+      if (mark.kind === "highlight") {
+        const swatch = document.createElement("span");
+        swatch.className = "extract-color";
+        swatch.style.setProperty("--swatch", HIGHLIGHT_HEX[mark.color ?? "yellow"]);
+        swatch.setAttribute("aria-hidden", "true");
+        head.append(swatch);
+      }
       const kind = document.createElement("span");
       kind.className = "extract-kind";
       kind.dataset.kind = mark.kind;

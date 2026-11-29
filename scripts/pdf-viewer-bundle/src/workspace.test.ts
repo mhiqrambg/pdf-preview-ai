@@ -81,6 +81,32 @@ it("lists marked-up text as extracts with a page jump", () => {
   expect(go).toHaveBeenCalledWith(3);
 });
 
+it("marks the highlight color in the extract list", () => {
+  const inspector = new Inspector(document.querySelector<HTMLElement>("#ai-sidebar")!, () => {});
+  inspector.renderExtracts([
+    {
+      id: "m1",
+      page: 1,
+      type: "markup",
+      kind: "highlight",
+      color: "green",
+      quads: [],
+      quote: "Green one",
+    },
+    {
+      id: "m2",
+      page: 2,
+      type: "markup",
+      kind: "underline",
+      quads: [],
+      quote: "Plain one",
+    },
+  ]);
+  const dots = document.querySelectorAll<HTMLElement>(".extract-color");
+  expect(dots).toHaveLength(1);
+  expect(dots[0]?.style.getPropertyValue("--swatch")).toBe("#7bc96f");
+});
+
 it("renames an extract from its title field", () => {
   const onTitle = vi.fn();
   const inspector = new Inspector(

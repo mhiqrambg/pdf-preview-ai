@@ -121,6 +121,16 @@ const inspector = new Inspector(requiredElement<HTMLElement>("#ai-sidebar"), (pa
   refreshInspector();
 });
 
+function syncHighlightColor(): void {
+  for (const swatch of document.querySelectorAll<HTMLElement>("[data-highlight-color]")) {
+    swatch.setAttribute(
+      "aria-pressed",
+      String(swatch.dataset.highlightColor === settings.highlightColor),
+    );
+  }
+}
+syncHighlightColor();
+
 function refreshInspector(): void {
   inspector.renderExtracts(annotationStore?.read() ?? []);
 }
@@ -309,9 +319,14 @@ const selectionPopover = new SelectionPopover(
     sidebar.handleSelectionRequest(request);
   },
   (quote) => sidebar.previewSelection(quote),
-  (kind, range, quote) => {
+  (kind, range, quote, color) => {
+    if (kind === "highlight" && color !== undefined) {
+      settings = { ...settings, highlightColor: color };
+      saveSettings(settings);
+      syncHighlightColor();
+    }
     if (annotations !== undefined) {
-      annotations.addMarkup(kind, range, quote);
+      annotations.addMarkup(kind, range, quote, color ?? settings.highlightColor);
       sidebar.discardSelectionPreview(quote);
     }
   },
