@@ -235,6 +235,8 @@ export class SideNotesController {
     this.root.addEventListener("input", this.handleInput);
     this.root.addEventListener("change", this.handleChange);
     this.root.addEventListener("paste", this.handlePaste);
+    this.root.addEventListener("dragover", this.handleDrag);
+    this.root.addEventListener("drop", this.handleDrag);
     this.root.addEventListener("keydown", this.handleKeyDown);
     this.root.addEventListener("mousedown", this.handleMouseDown);
 
@@ -283,6 +285,8 @@ export class SideNotesController {
     this.root.removeEventListener("input", this.handleInput);
     this.root.removeEventListener("change", this.handleChange);
     this.root.removeEventListener("paste", this.handlePaste);
+    this.root.removeEventListener("dragover", this.handleDrag);
+    this.root.removeEventListener("drop", this.handleDrag);
     this.root.removeEventListener("keydown", this.handleKeyDown);
     this.root.removeEventListener("mousedown", this.handleMouseDown);
     this.notes = [];
@@ -578,6 +582,14 @@ export class SideNotesController {
     // Insert only plain text: pasted HTML cannot add remote loads or attributes.
     this.insertText(event.clipboardData?.getData("text/plain") ?? "");
     this.saveDraft();
+  };
+
+  private readonly handleDrag = (event: DragEvent): void => {
+    const target = event.target;
+    if (target === this.editorBody || this.editorBody.contains(target as Node)) {
+      // Dropped HTML can load remote resources before the next sanitize.
+      event.preventDefault();
+    }
   };
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {

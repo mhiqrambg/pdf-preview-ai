@@ -165,6 +165,42 @@ describe("SideNotesController", () => {
     controller.destroy();
   });
 
+  it("blocks HTML drag and drop into the editor without changing the draft", () => {
+    const store = makeStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    type(root, "Keep this draft");
+    const editor = body(root);
+    const before = store.read()[0]!.body;
+
+    const dragover = new Event("dragover", { bubbles: true, cancelable: true });
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    editor.dispatchEvent(dragover);
+    editor.dispatchEvent(drop);
+
+    expect(dragover.defaultPrevented).toBe(true);
+    expect(drop.defaultPrevented).toBe(true);
+    expect(editor.textContent).toBe("Keep this draft");
+    expect(store.read()[0]!.body).toBe(before);
+    expect(editor.querySelector("img, script, iframe, object, embed")).toBeNull();
+    controller.destroy();
+  });
+
+  it("does not cancel drags outside the note editor", () => {
+    const { root, controller } = mount(makeStore());
+
+    const outside = root.querySelector<HTMLElement>("[data-side-note-new]")!;
+    const dragover = new Event("dragover", { bubbles: true, cancelable: true });
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    outside.dispatchEvent(dragover);
+    outside.dispatchEvent(drop);
+
+    expect(dragover.defaultPrevented).toBe(false);
+    expect(drop.defaultPrevented).toBe(false);
+    controller.destroy();
+  });
+
   it("deletes only after the inline confirmation", () => {
     const store = makeStore();
     const { root, controller } = mount(store);
