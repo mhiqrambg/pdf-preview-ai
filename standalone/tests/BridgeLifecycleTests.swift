@@ -211,26 +211,40 @@ final class BridgeLifecycleTests: XCTestCase {
             const editor = document.querySelector("[data-side-note-body]");
             editor.innerHTML = "<p>Bold word</p><p>Italic word</p><p>List item</p><p>Task</p>";
             editor.dispatchEvent(new Event("input", {bubbles: true}));
-            function edit(index, button) {
+            const selections = [];
+            function edit(index, selector) {
               editor.focus();
               const range = document.createRange();
               range.selectNodeContents(editor.children[index]);
               const selection = window.getSelection();
               selection.removeAllRanges();
               selection.addRange(range);
-              document.querySelector(button).click();
+              const beforeFocus = selection.toString();
+              const button = document.querySelector(selector);
+              editor.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey: true, bubbles: true}));
+              button.focus();
+              const onToolbar = selection.toString();
+              button.click();
+              selections.push([selector, beforeFocus, onToolbar, selection.toString()]);
             }
             edit(0, '[data-side-note-format="bold"]');
             edit(1, '[data-side-note-format="italic"]');
             edit(2, '[data-side-note-format="bullets"]');
             edit(3, '[data-side-note-checklist]');
-            const checkbox = editor.querySelector('input[type="checkbox"]');
+            const checkbox = editor.querySelector('ul > li > input[type="checkbox"]');
             if (!checkbox) return "No checklist: " + editor.innerHTML;
             checkbox.click();
             if (!checkbox.checked) return "Checklist did not toggle";
             if (!editor.querySelector("b, strong") || !editor.querySelector("i, em") ||
-                !Array.from(editor.querySelectorAll("li")).some(item => item.textContent.includes("List item"))) {
-              return "Missing formatting: " + editor.innerHTML;
+                !Array.from(editor.querySelectorAll("li")).some(item => item.textContent.includes("List item")) ||
+                !editor.textContent.includes("Task")) {
+              return "Missing formatting: " + editor.innerHTML + "; selections: " + JSON.stringify(selections);
+            }
+            document.querySelector("[data-side-note-delete]").click();
+            document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+            if (!document.querySelector("[data-side-note-confirm]").hidden ||
+                !document.activeElement.matches("[data-side-note-delete]")) {
+              return "Escape did not dismiss delete confirmation and restore focus";
             }
             return document.querySelector("[data-side-note-page-link]").dataset.page;
             """, in: nil, contentWorld: .page) as? String
@@ -255,7 +269,7 @@ final class BridgeLifecycleTests: XCTestCase {
             const link = document.querySelector("[data-side-note-page-link]");
             if (editor.querySelector("b, strong")?.textContent !== "Bold word" ||
                 editor.querySelector("i, em")?.textContent !== "Italic word" ||
-                !editor.querySelector('input[type="checkbox"]')?.checked ||
+                !editor.querySelector('ul > li > input[type="checkbox"]')?.checked ||
                 !Array.from(editor.querySelectorAll("li")).some(item => item.textContent.includes("List item"))) {
               return "Autosaved formatting not restored: " + editor.innerHTML;
             }
@@ -267,6 +281,29 @@ final class BridgeLifecycleTests: XCTestCase {
             return
         }
         await fulfillment(of: [jumped], timeout: 10)
+    }
+
+    @MainActor func testDocumentToolsStayHiddenInAnEmptyViewer() async throws {
+        _ = NSApplication.shared
+        let hub = DocumentHub()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Viewer")
+        let reader = hub.newWindow(show: false, viewerRoot: root, dataStore: .nonPersistent())
+        defer { reader.closeResources(); reader.window?.close() }
+        let loaded = expectation(description: "Hidden empty viewer loaded")
+        reader.didLoad = { loaded.fulfill() }
+        await fulfillment(of: [loaded], timeout: 15)
+        let visible = try await reader.webView.callAsyncJavaScript("""
+            const end = Date.now() + 5000;
+            while (!window.pdfPreview?.toggleSidebar) {
+                if (Date.now() > end) throw new Error("Empty viewer bridge unavailable");
+                await new Promise(resolve => setTimeout(resolve, 20));
+            }
+            window.pdfPreview.toggleSidebar();
+            return ["#sidebar-tabs", "#annotation-tools", "#selection-markup"]
+                .filter(selector => document.querySelector(selector)?.hidden !== true);
+            """, in: nil, contentWorld: .page) as? [String]
+        XCTAssertEqual(visible, [])
     }
 
     @MainActor func testDuplicateRequestAndCancellation() {
