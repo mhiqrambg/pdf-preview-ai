@@ -36,6 +36,10 @@ export class SidebarPanels {
     this.select(false);
   }
 
+  get notesFocusTarget(): HTMLElement | undefined {
+    return this.notesPanel.hidden ? undefined : this.notesTab;
+  }
+
   private select(notes: boolean): void {
     if (notes && this.tabs.hidden) {
       return;

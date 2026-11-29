@@ -2,6 +2,8 @@
 /// <reference types="vite/client" />
 import { beforeEach, expect, it } from "vitest";
 import html from "./index.html?raw";
+import { DEFAULT_SETTINGS } from "./settings";
+import { SidebarController } from "./sidebar";
 import { SidebarPanels } from "./sidebarPanels";
 
 beforeEach(() => {
@@ -53,4 +55,16 @@ it("brings a deliberate AI action back to the assistant without hiding the tab s
   expect(notes.parentElement?.hidden).toBe(false);
   expect(root.querySelector<HTMLElement>("#notes-panel")!.hidden).toBe(true);
   expect(root.querySelector<HTMLElement>("#assistant-panel")!.hidden).toBe(false);
+});
+
+it("focuses the active Notes tab when reopening the reading sidebar", () => {
+  localStorage.clear();
+  const root = document.querySelector<HTMLElement>("#ai-sidebar")!;
+  const panels = new SidebarPanels(root);
+  const sidebar = new SidebarController(() => DEFAULT_SETTINGS);
+  const notes = root.querySelector<HTMLButtonElement>("#notes-tab")!;
+  panels.setNotesAvailable(true);
+  notes.click();
+  sidebar.toggle(panels.notesFocusTarget);
+  expect(document.activeElement).toBe(notes);
 });

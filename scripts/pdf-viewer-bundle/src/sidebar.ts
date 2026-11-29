@@ -700,12 +700,12 @@ export class SidebarController {
     this.root.removeAttribute("inert");
   }
 
-  toggle(): void {
+  toggle(focusTarget: HTMLElement = this.composer): void {
     if (this.workspace.dataset.sidebarOpen === "true") {
       this.close();
     } else {
       this.open();
-      this.composer.focus();
+      focusTarget.focus();
     }
   }
 

@@ -223,7 +223,7 @@ function installBridge(): void {
     zoomOut: () => void viewer.zoomOut(),
     actualSize: () => void viewer.setZoom(1),
     fitToWidth: () => void viewer.fitToWidth(),
-    toggleSidebar: () => sidebar.toggle(),
+    toggleSidebar: () => sidebar.toggle(sidebarPanels.notesFocusTarget),
     setReadingMode: (enabled: boolean) => {
       document.documentElement.toggleAttribute("data-reading-mode", enabled);
     },
