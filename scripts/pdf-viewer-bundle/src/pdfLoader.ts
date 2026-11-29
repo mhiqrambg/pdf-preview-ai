@@ -127,6 +127,7 @@ export interface PdfViewerCallbacks {
   onStateChange(state: PdfViewerState): void;
   onError(error: Error): void;
   requestPassword(incorrect: boolean): Promise<string | null>;
+  onPageRender?(page: number, shell: HTMLElement, viewport: PageViewport): void;
 }
 
 export class PdfViewer {
@@ -538,6 +539,7 @@ export class PdfViewer {
           generation,
           shell,
         });
+        this.notifyPageRender(pageNumber, shell, viewport);
       })();
       this.renderPromises.set(pageNumber, renderPromise);
       void renderPromise.catch(() => {
@@ -560,6 +562,14 @@ export class PdfViewer {
       if (this.coordinator.isCurrent(generation)) {
         throw error;
       }
+    }
+  }
+
+  private notifyPageRender(page: number, shell: HTMLElement, viewport: PageViewport): void {
+    try {
+      this.callbacks.onPageRender?.(page, shell, viewport);
+    } catch (error) {
+      this.callbacks.onError(asError(error));
     }
   }
 

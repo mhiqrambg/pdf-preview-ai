@@ -1,0 +1,858 @@
+import type { PageViewport } from "pdfjs-dist";
+import { newDocumentItemId, type DocumentStore } from "./documentStore";
+import { t, type StringKey } from "./i18n";
+
+export type MarkupKind = "highlight" | "underline" | "strikethrough";
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export type Quad = [Point, Point, Point, Point];
+
+interface AnnotationBase {
+  id: string;
+  page: number;
+}
+
+export interface MarkupAnnotation extends AnnotationBase {
+  type: "markup";
+  kind: MarkupKind;
+  quads: Quad[];
+}
+
+export interface NoteAnnotation extends AnnotationBase {
+  type: "note";
+  x: number;
+  y: number;
+  text: string;
+}
+
+export interface InkAnnotation extends AnnotationBase {
+  type: "ink";
+  points: Point[];
+}
+
+export type Annotation = MarkupAnnotation | NoteAnnotation | InkAnnotation;
+
+export interface RectLike {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export function isMarkupKind(value: unknown): value is MarkupKind {
+  return value === "highlight" || value === "underline" || value === "strikethrough";
+}
+
+function isPoint(value: unknown): value is Point {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const { x, y } = value as { x?: unknown; y?: unknown };
+  return typeof x === "number" && Number.isFinite(x) && typeof y === "number" && Number.isFinite(y);
+}
+
+function isQuad(value: unknown): value is Quad {
+  return Array.isArray(value) && value.length === 4 && value.every(isPoint);
+}
+
+export function isAnnotation(value: unknown): value is Annotation {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== "string" || record.id.length === 0) {
+    return false;
+  }
+  if (typeof record.page !== "number" || !Number.isInteger(record.page) || record.page < 1) {
+    return false;
+  }
+  switch (record.type) {
+    case "markup":
+      return (
+        isMarkupKind(record.kind)
+        && Array.isArray(record.quads)
+        && record.quads.length > 0
+        && record.quads.every(isQuad)
+      );
+    case "note":
+      return isPoint(record) && typeof record.text === "string";
+    case "ink":
+      return (
+        Array.isArray(record.points)
+        && record.points.length >= 2
+        && record.points.every(isPoint)
+      );
+    default:
+      return false;
+  }
+}
+
+const MIN_MARK_SIZE = 1;
+// A selection that covers most of a page is a whole-page bounding box, not a
+// line of text; storing it would paint the entire page.
+const MAX_PAGE_COVERAGE = 0.5;
+
+export function markupQuads(
+  rects: ArrayLike<RectLike>,
+  page: RectLike,
+  viewport: PageViewport,
+): Quad[] {
+  const quads: Quad[] = [];
+  const pageArea = (page.right - page.left) * (page.bottom - page.top);
+  for (const rect of Array.from(rects)) {
+    const left = Math.max(rect.left, page.left);
+    const right = Math.min(rect.right, page.right);
+    const top = Math.max(rect.top, page.top);
+    const bottom = Math.min(rect.bottom, page.bottom);
+    if (right - left < MIN_MARK_SIZE || bottom - top < MIN_MARK_SIZE) {
+      continue;
+    }
+    if ((right - left) * (bottom - top) >= pageArea * MAX_PAGE_COVERAGE) {
+      continue;
+    }
+    quads.push([
+      toPdfPoint(viewport, left - page.left, top - page.top),
+      toPdfPoint(viewport, right - page.left, top - page.top),
+      toPdfPoint(viewport, right - page.left, bottom - page.top),
+      toPdfPoint(viewport, left - page.left, bottom - page.top),
+    ]);
+  }
+  return quads;
+}
+
+function toPdfPoint(viewport: PageViewport, x: number, y: number): Point {
+  const [pdfX, pdfY] = viewport.convertToPdfPoint(x, y) as [number, number];
+  return { x: pdfX, y: pdfY };
+}
+
+function toViewportPoint(viewport: PageViewport, point: Point): [number, number] {
+  return viewport.convertToViewportPoint(point.x, point.y) as [number, number];
+}
+
+type Mode = "note" | "ink" | "erase";
+
+interface PageEntry {
+  shell: HTMLElement;
+  viewport: PageViewport;
+  layer: SVGSVGElement;
+}
+
+interface NoteEditor {
+  element: HTMLElement;
+  heading: HTMLElement;
+  textarea: HTMLTextAreaElement;
+  error: HTMLElement;
+  save: HTMLButtonElement;
+  remove: HTMLButtonElement;
+  cancel: HTMLButtonElement;
+  annotation: NoteAnnotation;
+  isNew: boolean;
+}
+
+interface InkStroke {
+  entry: PageEntry;
+  points: Array<{ x: number; y: number }>;
+  path: SVGPathElement;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const MIN_STROKE_LENGTH = 3;
+const MIN_POINT_GAP = 0.5;
+
+export class AnnotationController {
+  private readonly pages = new Map<number, PageEntry>();
+  private readonly modeButtons: HTMLButtonElement[] = [];
+  private readonly created: HTMLElement[] = [];
+  private readonly status: HTMLElement;
+  private mode: Mode | null = null;
+  private editor: NoteEditor | null = null;
+  private ink: InkStroke | null = null;
+
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly toolbar: HTMLElement,
+    private readonly store: DocumentStore<Annotation>,
+    private readonly getPage: () => number,
+    private readonly cancelImageCapture: () => void,
+  ) {
+    this.status = document.createElement("p");
+    this.status.className = "annotation-status";
+    this.status.setAttribute("role", "status");
+    this.status.hidden = true;
+    this.toolbar.classList.add("annotation-toolbar");
+    this.toolbar.setAttribute("aria-label", t("annotations.label"));
+    this.buildToolbar();
+    this.root.addEventListener("pointerdown", this.handlePointerDown);
+    this.root.addEventListener("click", this.handleClick);
+    document.addEventListener("keydown", this.handleKeyDown);
+  }
+
+  mountPage(page: number, shell: HTMLElement, viewport: PageViewport): void {
+    if (!this.root.contains(shell)) {
+      return;
+    }
+    this.pages.delete(page);
+    shell
+      .querySelectorAll<HTMLElement>(".annotation-layer, .annotation-note, .annotation-delete")
+      .forEach((element) => element.remove());
+
+    const layer = svgElement("svg");
+    layer.classList.add("annotation-layer");
+    layer.setAttribute("aria-hidden", "true");
+    layer.setAttribute("focusable", "false");
+    shell.append(layer);
+
+    const entry: PageEntry = { shell, viewport, layer };
+    this.pages.set(page, entry);
+    for (const annotation of this.readAnnotations()) {
+      if (annotation.page === page) {
+        this.renderAnnotation(entry, annotation);
+      }
+    }
+    if (this.mode === "erase") {
+      this.renderDeleteButtons(entry);
+    }
+  }
+
+  addMarkup(kind: MarkupKind, range: Range): void {
+    const rects = Array.from(range.getClientRects());
+    let saved = 0;
+    let failed = false;
+    // Snapshot the map: refreshPage re-mounts the page and would otherwise
+    // reinsert the current key during iteration.
+    for (const [page, entry] of [...this.pages]) {
+      if (!this.root.contains(entry.shell) || entry.shell.querySelector("canvas") === null) {
+        continue;
+      }
+      const bounds = entry.shell.getBoundingClientRect();
+      const pageBounds: RectLike = {
+        left: bounds.left,
+        top: bounds.top,
+        right: bounds.right,
+        bottom: bounds.bottom,
+      };
+      const local = rects.filter(
+        (rect) =>
+          rect.right > pageBounds.left
+          && rect.left < pageBounds.right
+          && rect.bottom > pageBounds.top
+          && rect.top < pageBounds.bottom,
+      );
+      const quads = markupQuads(local, pageBounds, entry.viewport);
+      if (quads.length === 0) {
+        continue;
+      }
+      const annotation: MarkupAnnotation = {
+        id: newDocumentItemId(),
+        page,
+        type: "markup",
+        kind,
+        quads,
+      };
+      try {
+        this.store.upsert(annotation);
+        saved += 1;
+        this.refreshPage(page);
+        this.clearStatus();
+      } catch {
+        failed = true;
+        this.showStatus(t("annotations.saveFailed"));
+      }
+    }
+    if (saved === 0 && !failed) {
+      this.showStatus(t("annotations.markupFailed"));
+    }
+  }
+
+  cancelMode(): void {
+    this.cancelStroke();
+    this.setMode(null);
+  }
+
+  refreshLanguage(): void {
+    this.toolbar.setAttribute("aria-label", t("annotations.label"));
+    for (const button of this.modeButtons) {
+      button.textContent = t(modeKey(button.dataset.annotationMode as Mode));
+    }
+    this.refreshDeleteButtons();
+    const editor = this.editor;
+    if (editor !== null) {
+      editor.heading.textContent = t("annotations.noteEditor");
+      editor.textarea.setAttribute("aria-label", t("annotations.noteEditor"));
+      editor.textarea.placeholder = t("annotations.notePlaceholder");
+      editor.save.textContent = t("settings.save");
+      editor.remove.textContent = t("annotations.deleteNote");
+      editor.cancel.textContent = t("settings.cancel");
+    }
+  }
+
+  destroy(): void {
+    this.closeEditor();
+    this.cancelStroke();
+    this.root.removeEventListener("pointerdown", this.handlePointerDown);
+    this.root.removeEventListener("click", this.handleClick);
+    document.removeEventListener("keydown", this.handleKeyDown);
+    for (const entry of this.pages.values()) {
+      entry.shell
+        .querySelectorAll<HTMLElement>(".annotation-layer, .annotation-note, .annotation-delete")
+        .forEach((element) => element.remove());
+    }
+    this.pages.clear();
+    this.setMode(null);
+    for (const element of this.created) {
+      element.remove();
+    }
+    this.toolbar.classList.remove("annotation-toolbar");
+  }
+
+  private buildToolbar(): void {
+    for (const mode of ["note", "ink", "erase"] as const) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.annotationMode = mode;
+      button.setAttribute("aria-pressed", "false");
+      button.textContent = t(modeKey(mode));
+      button.addEventListener("click", (event) => {
+        this.setMode(this.mode === mode ? null : mode);
+        if (mode === "note" && event.detail === 0) {
+          this.addNoteAtCenter();
+        }
+      });
+      this.modeButtons.push(button);
+      this.created.push(button);
+      this.toolbar.append(button);
+    }
+    this.toolbar.append(this.status);
+    this.created.push(this.status);
+  }
+
+  private setMode(mode: Mode | null): void {
+    this.mode = mode;
+    for (const button of this.modeButtons) {
+      button.setAttribute("aria-pressed", String(button.dataset.annotationMode === mode));
+    }
+    if (mode === null) {
+      delete this.root.dataset.annotationMode;
+    } else {
+      this.root.dataset.annotationMode = mode;
+    }
+    if (mode === "note" || mode === "ink") {
+      this.cancelImageCapture();
+    }
+    this.refreshDeleteButtons();
+  }
+
+  private handlePointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0 || this.mode === null || this.mode === "erase") {
+      return;
+    }
+    const target = event.target as Element;
+    if (target.closest(".annotation-editor") !== null) {
+      return;
+    }
+    const shell = target.closest<HTMLElement>(".pdf-page");
+    if (shell === null || !this.root.contains(shell)) {
+      return;
+    }
+    const page = Number(shell.dataset.pageNumber);
+    const entry = this.pages.get(page);
+    if (entry === undefined || entry.shell !== shell) {
+      return;
+    }
+    event.preventDefault();
+    if (this.mode === "note") {
+      const bounds = shell.getBoundingClientRect();
+      const point = toPdfPoint(
+        entry.viewport,
+        event.clientX - bounds.left,
+        event.clientY - bounds.top,
+      );
+      this.setMode(null);
+      this.openNote(
+        {
+          id: newDocumentItemId(),
+          page,
+          type: "note",
+          x: point.x,
+          y: point.y,
+          text: "",
+        },
+        true,
+        { x: event.clientX, y: event.clientY },
+      );
+      return;
+    }
+    if (this.mode === "ink") {
+      this.beginStroke(entry, event.clientX, event.clientY);
+    }
+  };
+
+  private handleClick = (event: MouseEvent): void => {
+    const target = event.target as Element;
+    const remove = target.closest<HTMLButtonElement>(".annotation-delete");
+    if (remove !== null) {
+      this.removeAnnotation(remove.dataset.annotationId);
+      return;
+    }
+    if (this.mode !== null) {
+      return;
+    }
+    const marker = target.closest<HTMLElement>(".annotation-note");
+    if (marker === null) {
+      return;
+    }
+    const annotation = this.readAnnotations().find(
+      (item) => item.id === marker.dataset.annotationId,
+    );
+    if (annotation?.type === "note") {
+      const bounds = marker.getBoundingClientRect();
+      this.openNote(annotation, false, { x: bounds.right, y: bounds.bottom });
+    }
+  };
+
+  private handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== "Escape") {
+      return;
+    }
+    if (this.ink !== null) {
+      this.cancelStroke();
+      this.setMode(null);
+      return;
+    }
+    if (this.editor !== null) {
+      this.closeEditor();
+      return;
+    }
+    if (this.mode !== null) {
+      this.setMode(null);
+    }
+  };
+
+  private addNoteAtCenter(): void {
+    const entry = this.pages.get(this.getPage());
+    if (entry === undefined) {
+      return;
+    }
+    const point = toPdfPoint(entry.viewport, entry.viewport.width / 2, entry.viewport.height / 2);
+    this.openNote(
+      {
+        id: newDocumentItemId(),
+        page: this.getPage(),
+        type: "note",
+        x: point.x,
+        y: point.y,
+        text: "",
+      },
+      true,
+      { x: window.innerWidth / 2, y: window.innerHeight / 2 },
+    );
+  }
+
+  private beginStroke(entry: PageEntry, clientX: number, clientY: number): void {
+    const peak = this.ink;
+    if (peak !== null) {
+      this.cancelStroke();
+    }
+    const path = svgElement("path");
+    path.classList.add("annotation-ink-draft");
+    entry.layer.append(path);
+    this.ink = {
+      entry,
+      points: [this.localPoint(entry, clientX, clientY)],
+      path,
+    };
+    this.drawStroke();
+    document.addEventListener("pointermove", this.handlePointerMove);
+    document.addEventListener("pointerup", this.handlePointerUp);
+    document.addEventListener("pointercancel", this.handlePointerCancel);
+  }
+
+  private readonly handlePointerMove = (event: PointerEvent): void => {
+    const stroke = this.ink;
+    if (stroke === null) {
+      return;
+    }
+    const point = this.localPoint(stroke.entry, event.clientX, event.clientY);
+    const last = stroke.points[stroke.points.length - 1];
+    if (last !== undefined && Math.hypot(point.x - last.x, point.y - last.y) < MIN_POINT_GAP) {
+      return;
+    }
+    stroke.points.push(point);
+    this.drawStroke();
+  };
+
+  private readonly handlePointerUp = (): void => {
+    const stroke = this.ink;
+    if (stroke === null) {
+      return;
+    }
+    this.endStrokeListeners();
+    this.ink = null;
+    stroke.path.remove();
+    if (strokeLength(stroke.points) < MIN_STROKE_LENGTH) {
+      this.setMode(null);
+      return;
+    }
+    const points = stroke.points.map((point) => toPdfPoint(stroke.entry.viewport, point.x, point.y));
+    const annotation: InkAnnotation = {
+      id: newDocumentItemId(),
+      page: Number(stroke.entry.shell.dataset.pageNumber),
+      type: "ink",
+      points,
+    };
+    try {
+      this.store.upsert(annotation);
+      this.clearStatus();
+      this.refreshPage(annotation.page);
+    } catch {
+      this.showStatus(t("annotations.saveFailed"));
+    }
+    this.setMode(null);
+  };
+
+  private readonly handlePointerCancel = (): void => {
+    this.cancelStroke();
+    this.setMode(null);
+  };
+
+  private cancelStroke(): void {
+    this.endStrokeListeners();
+    this.ink?.path.remove();
+    this.ink = null;
+  }
+
+  private endStrokeListeners(): void {
+    document.removeEventListener("pointermove", this.handlePointerMove);
+    document.removeEventListener("pointerup", this.handlePointerUp);
+    document.removeEventListener("pointercancel", this.handlePointerCancel);
+  }
+
+  private drawStroke(): void {
+    const stroke = this.ink;
+    if (stroke === null) {
+      return;
+    }
+    stroke.path.setAttribute(
+      "d",
+      stroke.points
+        .map((point, index) => `${index === 0 ? "M" : "L"}${point.x} ${point.y}`)
+        .join(" "),
+    );
+  }
+
+  private localPoint(
+    entry: PageEntry,
+    clientX: number,
+    clientY: number,
+  ): { x: number; y: number } {
+    const bounds = entry.shell.getBoundingClientRect();
+    return { x: clientX - bounds.left, y: clientY - bounds.top };
+  }
+
+  private renderAnnotation(entry: PageEntry, annotation: Annotation): void {
+    switch (annotation.type) {
+      case "markup": {
+        const group = svgElement("g");
+        group.classList.add("annotation-mark", `annotation-${annotation.kind}`);
+        group.dataset.annotationId = annotation.id;
+        for (const quad of annotation.quads) {
+          const corners = quad.map((point) => toViewportPoint(entry.viewport, point));
+          const polygon = svgElement("polygon");
+          polygon.setAttribute(
+            "points",
+            corners.map(([x, y]) => `${x},${y}`).join(" "),
+          );
+          group.append(polygon);
+          if (annotation.kind !== "highlight") {
+            const [topLeft, topRight, bottomRight, bottomLeft] = corners as [
+              [number, number],
+              [number, number],
+              [number, number],
+              [number, number],
+            ];
+            const line = svgElement("line");
+            if (annotation.kind === "underline") {
+              line.setAttribute("x1", String(bottomLeft[0]));
+              line.setAttribute("y1", String(bottomLeft[1]));
+              line.setAttribute("x2", String(bottomRight[0]));
+              line.setAttribute("y2", String(bottomRight[1]));
+            } else {
+              line.setAttribute("x1", String((topLeft[0] + bottomLeft[0]) / 2));
+              line.setAttribute("y1", String((topLeft[1] + bottomLeft[1]) / 2));
+              line.setAttribute("x2", String((topRight[0] + bottomRight[0]) / 2));
+              line.setAttribute("y2", String((topRight[1] + bottomRight[1]) / 2));
+            }
+            group.append(line);
+          }
+        }
+        entry.layer.append(group);
+        return;
+      }
+      case "note": {
+        const marker = document.createElement("button");
+        marker.type = "button";
+        marker.classList.add("annotation-note");
+        marker.dataset.annotationId = annotation.id;
+        marker.setAttribute("aria-label", t("annotations.openNote", { page: annotation.page }));
+        const [x, y] = toViewportPoint(entry.viewport, annotation);
+        marker.style.left = `${x}px`;
+        marker.style.top = `${y}px`;
+        entry.shell.append(marker);
+        return;
+      }
+      case "ink": {
+        const path = svgElement("path");
+        path.classList.add("annotation-ink");
+        path.dataset.annotationId = annotation.id;
+        path.setAttribute(
+          "d",
+          annotation.points
+            .map((point) => toViewportPoint(entry.viewport, point))
+            .map(([x, y], index) => `${index === 0 ? "M" : "L"}${x} ${y}`)
+            .join(" "),
+        );
+        entry.layer.append(path);
+        return;
+      }
+    }
+  }
+
+  private refreshPage(page: number): void {
+    const entry = this.pages.get(page);
+    if (entry !== undefined) {
+      this.mountPage(page, entry.shell, entry.viewport);
+    }
+  }
+
+  private refreshDeleteButtons(): void {
+    for (const [page, entry] of [...this.pages]) {
+      entry.shell.querySelectorAll(".annotation-delete").forEach((element) => element.remove());
+      // A page that left the render window has no canvas; its overlay is gone
+      // and only a new mount may put one back.
+      if (entry.shell.querySelector("canvas") === null) {
+        this.pages.delete(page);
+        continue;
+      }
+      if (this.mode === "erase") {
+        this.renderDeleteButtons(entry);
+      }
+    }
+  }
+
+  private renderDeleteButtons(entry: PageEntry): void {
+    const page = Number(entry.shell.dataset.pageNumber);
+    for (const annotation of this.readAnnotations()) {
+      if (annotation.page !== page) {
+        continue;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.classList.add("annotation-delete");
+      button.dataset.annotationId = annotation.id;
+      button.setAttribute("aria-label", t("annotations.deleteAria", { page }));
+      button.textContent = "×";
+      const point = annotationAnchor(annotation);
+      const [x, y] = toViewportPoint(entry.viewport, point);
+      button.style.left = `${x}px`;
+      button.style.top = `${y}px`;
+      entry.shell.append(button);
+    }
+  }
+
+  private removeAnnotation(id: string | undefined): void {
+    if (id === undefined) {
+      return;
+    }
+    const entry = this.readAnnotations().find((item) => item.id === id);
+    try {
+      this.store.remove(id);
+      this.clearStatus();
+      if (entry !== undefined) {
+        this.refreshPage(entry.page);
+      }
+    } catch {
+      this.showStatus(t("annotations.deleteFailed"));
+    }
+  }
+
+  private openNote(
+    annotation: NoteAnnotation,
+    isNew: boolean,
+    at: { x: number; y: number },
+  ): void {
+    this.closeEditor();
+    window.getSelection()?.removeAllRanges();
+
+    const element = document.createElement("section");
+    element.className = "annotation-editor";
+    element.setAttribute("role", "dialog");
+    element.setAttribute("aria-label", t("annotations.noteEditor"));
+
+    const heading = document.createElement("strong");
+    heading.className = "annotation-editor-heading";
+    heading.textContent = t("annotations.noteEditor");
+
+    const textarea = document.createElement("textarea");
+    textarea.className = "annotation-editor-text";
+    textarea.value = annotation.text;
+    textarea.rows = 3;
+    textarea.setAttribute("aria-label", t("annotations.noteEditor"));
+    textarea.placeholder = t("annotations.notePlaceholder");
+
+    const error = document.createElement("p");
+    error.className = "annotation-editor-error";
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+
+    const actions = document.createElement("div");
+    actions.className = "annotation-editor-actions";
+
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "primary";
+    save.textContent = t("settings.save");
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = t("annotations.deleteNote");
+    remove.hidden = isNew;
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = t("settings.cancel");
+
+    actions.append(save, remove, cancel);
+    element.append(heading, textarea, error, actions);
+    document.body.append(element);
+
+    const width = 268;
+    const height = 190;
+    element.style.left = `${Math.min(Math.max(8, at.x), window.innerWidth - width - 8)}px`;
+    element.style.top = `${Math.min(Math.max(8, at.y), window.innerHeight - height - 8)}px`;
+
+    this.editor = {
+      element,
+      heading,
+      textarea,
+      error,
+      save,
+      remove,
+      cancel,
+      annotation,
+      isNew,
+    };
+
+    save.addEventListener("click", () => this.saveNote());
+    remove.addEventListener("click", () => this.deleteNote());
+    cancel.addEventListener("click", () => this.closeEditor());
+    textarea.focus();
+  }
+
+  private saveNote(): void {
+    const editor = this.editor;
+    if (editor === null) {
+      return;
+    }
+    const text = editor.textarea.value.trim();
+    try {
+      if (text.length === 0) {
+        if (!editor.isNew) {
+          this.store.remove(editor.annotation.id);
+        }
+      } else {
+        this.store.upsert({ ...editor.annotation, text });
+      }
+      const page = editor.annotation.page;
+      this.closeEditor();
+      this.clearStatus();
+      this.refreshPage(page);
+    } catch {
+      // Keep the editor and its draft so the text can be retried.
+      editor.error.textContent = t("annotations.saveFailed");
+      editor.error.hidden = false;
+      this.showStatus(t("annotations.saveFailed"));
+    }
+  }
+
+  private deleteNote(): void {
+    const editor = this.editor;
+    if (editor === null) {
+      return;
+    }
+    try {
+      this.store.remove(editor.annotation.id);
+      const page = editor.annotation.page;
+      this.closeEditor();
+      this.clearStatus();
+      this.refreshPage(page);
+    } catch {
+      editor.error.textContent = t("annotations.deleteFailed");
+      editor.error.hidden = false;
+    }
+  }
+
+  private closeEditor(): void {
+    this.editor?.element.remove();
+    this.editor = null;
+  }
+
+  private readAnnotations(): Annotation[] {
+    try {
+      return this.store.read();
+    } catch {
+      this.showStatus(t("annotations.readFailed"));
+      return [];
+    }
+  }
+
+  private showStatus(message: string): void {
+    this.status.textContent = message;
+    this.status.hidden = false;
+  }
+
+  private clearStatus(): void {
+    this.status.hidden = true;
+  }
+}
+
+function modeKey(mode: Mode): StringKey {
+  switch (mode) {
+    case "note":
+      return "annotations.note";
+    case "ink":
+      return "annotations.ink";
+    case "erase":
+      return "annotations.delete";
+  }
+}
+
+function annotationAnchor(annotation: Annotation): Point {
+  switch (annotation.type) {
+    case "markup":
+      return annotation.quads[0]?.[0] ?? { x: 0, y: 0 };
+    case "note":
+      return annotation;
+    case "ink":
+      return annotation.points[0] ?? { x: 0, y: 0 };
+  }
+}
+
+function strokeLength(points: Array<{ x: number; y: number }>): number {
+  let length = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1];
+    const point = points[index];
+    if (previous !== undefined && point !== undefined) {
+      length += Math.hypot(point.x - previous.x, point.y - previous.y);
+    }
+  }
+  return length;
+}
+
+function svgElement<K extends keyof SVGElementTagNameMap>(name: K): SVGElementTagNameMap[K] {
+  return document.createElementNS(SVG_NS, name);
+}

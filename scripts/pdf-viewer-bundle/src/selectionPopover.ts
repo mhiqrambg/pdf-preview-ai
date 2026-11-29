@@ -1,3 +1,5 @@
+import { isMarkupKind, type MarkupKind } from "./annotations";
+
 export interface RectLike {
   left: number;
   right: number;
@@ -86,6 +88,7 @@ export function readSelection(root: HTMLElement): SelectionContext | null {
 
 export class SelectionPopover {
   private context: SelectionContext | null = null;
+  private range: Range | null = null;
   private readonly input: HTMLInputElement;
 
   constructor(
@@ -93,6 +96,7 @@ export class SelectionPopover {
     private readonly element: HTMLElement,
     private readonly onRequest: (request: SelectionRequest) => void,
     private readonly onSelect?: (quote: string) => void,
+    private readonly onMarkup?: (kind: MarkupKind, range: Range) => void,
   ) {
     const input = element.querySelector<HTMLInputElement>("[data-custom-question]");
     if (input === null) {
@@ -129,6 +133,13 @@ export class SelectionPopover {
         return;
       }
       this.context = context;
+      // Snapshot the range: pressing a toolbar button can collapse the live
+      // selection before the action reaches the annotation layer.
+      const selection = window.getSelection();
+      this.range =
+        selection !== null && selection.rangeCount > 0
+          ? selection.getRangeAt(0).cloneRange()
+          : null;
       this.onSelect?.(context.quote);
       this.element.hidden = false;
       const bounds = this.element.getBoundingClientRect();
@@ -143,6 +154,16 @@ export class SelectionPopover {
   };
 
   private readonly handleClick = (event: Event): void => {
+    const markup = (event.target as Element).closest<HTMLButtonElement>("[data-markup-action]");
+    const kind = markup?.dataset.markupAction;
+    if (isMarkupKind(kind)) {
+      if (this.onMarkup !== undefined && this.range !== null) {
+        this.onMarkup(kind, this.range);
+      }
+      this.hide();
+      window.getSelection()?.removeAllRanges();
+      return;
+    }
     const button = (event.target as Element).closest<HTMLButtonElement>("[data-selection-action]");
     const action = button?.dataset.selectionAction as SelectionAction | undefined;
     if (action === undefined || action === "custom") {

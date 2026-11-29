@@ -1,0 +1,190 @@
+.annotation-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+}
+
+.annotation-toolbar button {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.annotation-toolbar button:hover {
+  background: var(--surface-muted);
+}
+
+.annotation-toolbar button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.annotation-status {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.annotation-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.annotation-mark {
+  pointer-events: none;
+}
+
+.annotation-highlight polygon {
+  fill: color-mix(in srgb, #f4c542 45%, transparent);
+}
+
+.annotation-underline polygon,
+.annotation-strikethrough polygon {
+  fill: none;
+}
+
+.annotation-underline line,
+.annotation-strikethrough line {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.annotation-ink,
+.annotation-ink-draft {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.annotation-ink-draft {
+  opacity: 0.6;
+}
+
+.annotation-note {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--surface-raised);
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+}
+
+.annotation-note::after {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin: auto;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.9;
+}
+
+.annotation-delete {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--surface-raised);
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+}
+
+.annotation-delete:hover {
+  background: color-mix(in srgb, var(--danger) 82%, #000);
+}
+
+#pages[data-annotation-mode="ink"] .pdf-page {
+  cursor: crosshair;
+}
+
+#pages[data-annotation-mode="note"] .pdf-page {
+  cursor: copy;
+}
+
+.annotation-editor {
+  position: fixed;
+  display: grid;
+  gap: var(--space-1);
+  width: 268px;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  z-index: 30;
+}
+
+.annotation-editor-heading {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.annotation-editor-text {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.annotation-editor-text:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.annotation-editor-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.annotation-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.annotation-editor-actions button {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.annotation-editor-actions button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}

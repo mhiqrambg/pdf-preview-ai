@@ -82,6 +82,37 @@ const strings = {
     id: "Tanya tentang teks terpilih",
   },
   "selection.customAria": { en: "Custom question", id: "Pertanyaan sendiri" },
+  "annotations.label": { en: "Annotations", id: "Anotasi" },
+  "annotations.note": { en: "Sticky note", id: "Catatan tempel" },
+  "annotations.ink": { en: "Draw", id: "Gambar" },
+  "annotations.delete": { en: "Remove", id: "Hapus" },
+  "annotations.deleteAria": {
+    en: "Delete annotation on page {page}",
+    id: "Hapus anotasi di halaman {page}",
+  },
+  "annotations.openNote": {
+    en: "Open note on page {page}",
+    id: "Buka catatan di halaman {page}",
+  },
+  "annotations.noteEditor": { en: "Note", id: "Catatan" },
+  "annotations.notePlaceholder": { en: "Write a note…", id: "Tulis catatan…" },
+  "annotations.deleteNote": { en: "Delete note", id: "Hapus catatan" },
+  "annotations.readFailed": {
+    en: "Annotations could not be loaded.",
+    id: "Anotasi tidak dapat dimuat.",
+  },
+  "annotations.saveFailed": {
+    en: "The annotation could not be saved. Local storage may be full.",
+    id: "Anotasi tidak dapat disimpan. Penyimpanan lokal mungkin penuh.",
+  },
+  "annotations.deleteFailed": {
+    en: "The annotation could not be deleted.",
+    id: "Anotasi tidak dapat dihapus.",
+  },
+  "annotations.markupFailed": {
+    en: "That selection could not be marked.",
+    id: "Teks terpilih tidak dapat ditandai.",
+  },
   "settings.title": { en: "AI settings", id: "Pengaturan AI" },
   "settings.connection": { en: "AI Connection", id: "Koneksi AI" },
   "settings.preferences": { en: "Preferences", id: "Preferensi" },
