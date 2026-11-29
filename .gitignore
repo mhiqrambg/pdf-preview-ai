@@ -27,3 +27,6 @@ dist/
 
 # Local code index
 .codegraph/
+
+# Local browser fixture, never part of the bundled viewer
+pdf-preview-ai/PDFViewer/current.pdf

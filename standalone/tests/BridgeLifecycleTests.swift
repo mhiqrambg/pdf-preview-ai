@@ -246,7 +246,9 @@ final class BridgeLifecycleTests: XCTestCase {
             if (!editor.querySelector("b, strong") || !editor.querySelector("i, em") ||
                 !Array.from(editor.querySelectorAll("li")).some(item => item.textContent.includes("List item")) ||
                 !editor.textContent.includes("Task")) {
-              return "Missing formatting: " + editor.innerHTML + "; selections: " + JSON.stringify(selections);
+              return "Missing formatting: " + editor.innerHTML
+                + "; documentFocus=" + document.hasFocus()
+                + "; selections: " + JSON.stringify(selections);
             }
             document.querySelector("[data-side-note-delete]").click();
             document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
@@ -342,23 +344,36 @@ final class BridgeLifecycleTests: XCTestCase {
             document.querySelector("#open-pages").click();
             const collapsed = workspace.dataset.pagesOpen;
             const widened = document.querySelector("#reader-column").getBoundingClientRect().width;
-            return [
-                pages === 240,
-                readerWidth > pages,
+            const panelVisibility = getComputedStyle(document.querySelector("#pages-panel")).visibility;
+            const checks = {
+                pagesAre240: pages === 240,
+                readerWiderThanPages: readerWidth > pages,
                 sidebarClosed,
-                aligned,
-                document.querySelector("#library-tabs") === null,
-                document.querySelector("#thumbnail-count") !== null,
-                collapsed === "false",
+                headersAligned: aligned,
+                libraryTabsGone: document.querySelector("#library-tabs") === null,
+                pageCountShown: document.querySelector("#thumbnail-count") !== null,
+                panelClosed: collapsed === "false",
                 // The reader owns the window once the panel is gone; a narrow
                 // window stacks the panels instead of changing column widths.
-                widened >= workspace.getBoundingClientRect().width - 1,
-                document.querySelector("#thumbnail-empty").hidden === false,
-                getComputedStyle(document.querySelector("#pages-panel")).visibility === "hidden"
-                    || window.innerWidth <= 780,
-            ];
-            """, in: nil, contentWorld: .page) as? [Bool]
-        XCTAssertEqual(layout, Array(repeating: true, count: 10))
+                readerOwnsWindow: widened >= workspace.getBoundingClientRect().width - 1,
+                emptyHintVisible: document.querySelector("#thumbnail-empty").hidden === false,
+                panelHidden: panelVisibility === "hidden" || window.innerWidth <= 780,
+            };
+            const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+            return failed.length === 0
+                ? "ok"
+                : JSON.stringify({
+                    failed,
+                    innerWidth: window.innerWidth,
+                    pages,
+                    readerWidth,
+                    widened,
+                    workspace: workspace.getBoundingClientRect().width,
+                    collapsed,
+                    panelVisibility,
+                });
+            """, in: nil, contentWorld: .page) as? String
+        XCTAssertEqual(layout, "ok", layout ?? "Workspace layout unavailable")
     }
 
     @MainActor func testDuplicateRequestAndCancellation() {
