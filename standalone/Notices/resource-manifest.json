@@ -2,17 +2,17 @@
   {
     "source": "pdf-preview-ai/PDFViewer/index.html",
     "output": "Viewer/index.html",
-    "sha256": "d8c2bccb809682646fcf5863a2f20c5e95fc1add06d03ac64d3aa4903db78629"
+    "sha256": "1c974ec2a1985577e1eca28536fe366f1a426afe5f8230e5a3c11cbad78c4c41"
   },
   {
     "source": "pdf-preview-ai/PDFViewer/pdf-viewer.js",
     "output": "Viewer/pdf-viewer.js",
-    "sha256": "75bf4e2b8bed58ef704d238d8bcd2c71161cea9cb40252de193bb5ca27c79d05"
+    "sha256": "cd680e8e023ccf9e3123dcf145a985f471b4c8e4f673d6f7feb469c8c4b1e2bd"
   },
   {
     "source": "pdf-preview-ai/PDFViewer/pdf-viewer.css",
     "output": "Viewer/pdf-viewer.css",
-    "sha256": "eb46f83d707bd02441df3deac32bd8b78514e7431b0432cc4b8ffbcda1807578"
+    "sha256": "4dbe6db85beb94f4490d2a75449da2cfeb36d654fc6ab33ba3b6bf369d88df7a"
   },
   {
     "source": "pdf-preview-ai/PDFViewer/pdf.worker.min.mjs",

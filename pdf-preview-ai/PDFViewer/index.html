@@ -8,7 +8,7 @@
 </head>
 <body>
   <div id="workspace" data-sidebar-open="false">
-    <main id="viewer-scroll">
+    <main id="viewer-scroll" tabindex="-1">
       <section id="empty-state" class="state">
         <img
           class="empty-art"
@@ -24,33 +24,40 @@
       <p id="status" class="state" role="status" hidden></p>
       <div id="pages" aria-live="polite" hidden></div>
     </main>
+    <div id="annotation-tools" hidden></div>
     <div
       id="sidebar-resizer"
       role="separator"
-      aria-label="Resize AI sidebar" data-i18n-aria-label="sidebar.resize"
+      aria-label="Resize sidebar" data-i18n-aria-label="sidebar.resize"
       aria-orientation="vertical"
       aria-valuemin="280"
       aria-valuenow="360"
       tabindex="0"
     ></div>
-    <aside id="ai-sidebar" aria-label="AI assistant" data-i18n-aria-label="sidebar.label" inert>
+    <aside id="ai-sidebar" aria-label="Reading sidebar" data-i18n-aria-label="sidebar.panel" inert>
       <header class="sidebar-header">
         <div class="sidebar-header-title">
-          <strong data-i18n="sidebar.label">AI assistant</strong>
-          <span id="sidebar-subtitle" data-i18n="sidebar.subtitle">Ask about this PDF</span>
+          <strong data-assistant-control data-i18n="sidebar.label">AI assistant</strong>
+          <strong data-notes-control data-i18n="notes.tab" hidden>Notes</strong>
+          <span id="sidebar-subtitle" data-assistant-control data-i18n="sidebar.subtitle">Ask about this PDF</span>
         </div>
         <div class="sidebar-actions">
-          <button id="history-toggle" class="sidebar-close" type="button" aria-label="History" data-i18n-aria-label="chat.history" title="History" data-i18n-title="chat.history">
+          <button id="history-toggle" class="sidebar-close" type="button" data-assistant-control aria-label="History" data-i18n-aria-label="chat.history" title="History" data-i18n-title="chat.history">
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.8V8l2.4 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
-          <button id="new-chat" class="sidebar-close" type="button" aria-label="New chat" data-i18n-aria-label="chat.newChat" title="New chat" data-i18n-title="chat.newChat">
+          <button id="new-chat" class="sidebar-close" type="button" data-assistant-control aria-label="New chat" data-i18n-aria-label="chat.newChat" title="New chat" data-i18n-title="chat.newChat">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 3.5h10.4v7.2H8l-3.2 2.3v-2.3H2.8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 5.4v3.4M6.3 7.1h3.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
           </button>
-          <button id="close-sidebar" class="sidebar-close" type="button" aria-label="Close AI sidebar" data-i18n-aria-label="sidebar.closeAria" title="Close" data-i18n-title="sidebar.closeAria">
+          <button id="close-sidebar" class="sidebar-close" type="button" aria-label="Close sidebar" data-i18n-aria-label="sidebar.closeAria" title="Close" data-i18n-title="sidebar.closeAria">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7m0-7l-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </button>
         </div>
       </header>
+      <div id="sidebar-tabs" class="sidebar-tabs" role="tablist" aria-label="Sidebar" data-i18n-aria-label="sidebar.tabs" hidden>
+        <button id="assistant-tab" type="button" role="tab" aria-selected="true" aria-controls="assistant-panel" data-i18n="sidebar.assistantTab">AI Chat</button>
+        <button id="notes-tab" type="button" role="tab" aria-selected="false" aria-controls="notes-panel" tabindex="-1" data-i18n="notes.tab">Notes</button>
+      </div>
+      <div id="assistant-panel" class="assistant-panel" role="tabpanel" aria-labelledby="assistant-tab">
       <section id="history-view" class="history-view" hidden>
         <div class="history-view-head">
           <strong data-i18n="chat.sessions">Chat sessions</strong>
@@ -138,9 +145,16 @@
         </div>
       </div>
       </div>
+      </div>
+      <section id="notes-panel" class="notes-panel" role="tabpanel" aria-labelledby="notes-tab" hidden></section>
     </aside>
   </div>
-  <aside id="selection-popover" class="selection-popover" aria-label="Ask AI about selection" data-i18n-aria-label="selection.aria" hidden>
+  <aside id="selection-popover" class="selection-popover" aria-label="Selected text actions" data-i18n-aria-label="selection.aria" hidden>
+    <span id="selection-markup" class="selection-group" aria-label="Mark up text" data-i18n-aria-label="annotations.markup" hidden>
+      <button type="button" data-markup-action="highlight" data-i18n="annotations.highlight">Highlight</button>
+      <button type="button" data-markup-action="underline" data-i18n="annotations.underline">Underline</button>
+      <button type="button" data-markup-action="strikethrough" data-i18n="annotations.strikethrough">Strikethrough</button>
+    </span>
     <button type="button" data-selection-action="explain" data-i18n="selection.explain">Explain</button>
     <button type="button" data-selection-action="summarize" data-i18n="selection.summarize">Summarize</button>
     <span class="selection-group" aria-label="Translate selection" data-i18n-aria-label="selection.translateGroup">
