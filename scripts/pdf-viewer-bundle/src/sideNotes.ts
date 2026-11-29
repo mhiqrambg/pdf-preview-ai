@@ -70,7 +70,7 @@ function plainText(html: string): string {
 }
 
 type StatusKind = "saved" | "saveFailed" | "readFailed" | "deleteFailed";
-type ErrorKind = "saveFailed" | "deleteFailed";
+type ErrorKind = "saveFailed" | "deleteFailed" | "formatFailed";
 
 const formatKeys = {
   bold: "notes.bold",
@@ -83,6 +83,9 @@ type Format = keyof typeof formatKeys;
 export class SideNotesController {
   private readonly newButton: HTMLButtonElement;
   private readonly status: HTMLElement;
+  private readonly warning: HTMLElement;
+  private readonly warningText: HTMLElement;
+  private readonly retryAll: HTMLButtonElement;
   private readonly list: HTMLUListElement;
   private readonly empty: HTMLElement;
   private readonly editor: HTMLElement;
@@ -101,6 +104,7 @@ export class SideNotesController {
   private notes: SideNote[] = [];
   private readonly unsaved = new Set<string>();
   private editing: SideNote | null = null;
+  private selectionRange: { noteId: string; range: Range } | null = null;
   private statusKind: StatusKind | null = null;
   private errorKind: ErrorKind | null = null;
 
@@ -127,6 +131,21 @@ export class SideNotesController {
     this.status.setAttribute("role", "status");
     this.status.hidden = true;
     toolbar.append(this.newButton, this.status);
+
+    this.warning = document.createElement("div");
+    this.warning.className = "side-notes-warning";
+    this.warning.dataset.sideNotesWarning = "";
+    this.warning.setAttribute("role", "note");
+    this.warning.hidden = true;
+
+    this.warningText = document.createElement("p");
+    this.warningText.className = "side-notes-warning-text";
+
+    this.retryAll = document.createElement("button");
+    this.retryAll.type = "button";
+    this.retryAll.className = "side-notes-retry-all";
+    this.retryAll.dataset.sideNotesRetry = "";
+    this.warning.append(this.warningText, this.retryAll);
 
     this.list = document.createElement("ul");
     this.list.className = "side-notes-list";
@@ -178,6 +197,7 @@ export class SideNotesController {
     this.editorBody.className = "side-note-body";
     this.editorBody.dataset.sideNoteBody = "";
     this.editorBody.contentEditable = "true";
+    this.editorBody.tabIndex = -1;
     this.editorBody.setAttribute("role", "textbox");
     this.editorBody.setAttribute("aria-multiline", "true");
 
@@ -206,7 +226,7 @@ export class SideNotesController {
     this.confirm = document.createElement("div");
     this.confirm.className = "side-note-confirm";
     this.confirm.dataset.sideNoteConfirm = "";
-    this.confirm.setAttribute("role", "alertdialog");
+    this.confirm.setAttribute("role", "region");
     this.confirm.hidden = true;
 
     this.confirmDelete = document.createElement("button");
@@ -228,7 +248,7 @@ export class SideNotesController {
     footer.append(this.deleteButton, this.confirm);
 
     this.editor.append(editorBar, this.editorBody, this.error, footer);
-    container.append(toolbar, this.list, this.empty, this.editor);
+    container.append(toolbar, this.warning, this.list, this.empty, this.editor);
     this.root.replaceChildren(container);
 
     this.root.addEventListener("click", this.handleClick);
@@ -239,6 +259,8 @@ export class SideNotesController {
     this.root.addEventListener("drop", this.handleDrag);
     this.root.addEventListener("keydown", this.handleKeyDown);
     this.root.addEventListener("mousedown", this.handleMouseDown);
+    this.root.addEventListener("focusout", this.handleFocusOut);
+    document.addEventListener("selectionchange", this.handleSelectionChange);
 
     this.refreshLanguage();
     this.readNotes();
@@ -266,6 +288,7 @@ export class SideNotesController {
     this.confirmDelete.textContent = t("notes.deleteAction");
     this.cancelDelete.textContent = t("settings.cancel");
     this.retry.textContent = t("notes.retry");
+    this.retryAll.textContent = t("notes.retry");
     if (this.editing !== null) {
       this.pageLink.textContent = t("notes.page", { page: this.editing.page });
       this.pageLink.setAttribute("aria-label", t("notes.goToPage", { page: this.editing.page }));
@@ -275,8 +298,9 @@ export class SideNotesController {
     )) {
       input.setAttribute("aria-label", t("notes.checklistItem"));
     }
+    this.renderUnsaved();
     this.renderList();
-    this.renderStatus();
+    this.renderStatus(true);
     this.renderError();
   }
 
@@ -289,9 +313,12 @@ export class SideNotesController {
     this.root.removeEventListener("drop", this.handleDrag);
     this.root.removeEventListener("keydown", this.handleKeyDown);
     this.root.removeEventListener("mousedown", this.handleMouseDown);
+    this.root.removeEventListener("focusout", this.handleFocusOut);
+    document.removeEventListener("selectionchange", this.handleSelectionChange);
     this.notes = [];
     this.unsaved.clear();
     this.editing = null;
+    this.selectionRange = null;
     this.root.replaceChildren();
   }
 
@@ -335,6 +362,7 @@ export class SideNotesController {
 
   private openEditor(note: SideNote): void {
     this.editing = note;
+    this.selectionRange = null;
     this.editor.hidden = false;
     this.editorBody.innerHTML = sanitizeBody(note.body);
     restoreCheckboxes(this.editorBody);
@@ -382,6 +410,7 @@ export class SideNotesController {
       this.setStatus("saveFailed");
     }
     this.updateRow(note);
+    this.renderUnsaved();
   }
 
   private removeNote(): void {
@@ -399,11 +428,15 @@ export class SideNotesController {
     this.notes = this.notes.filter((item) => item.id !== note.id);
     this.unsaved.delete(note.id);
     this.editing = null;
+    this.selectionRange = null;
     this.editor.hidden = true;
     this.confirm.hidden = true;
     this.clearError();
     this.setStatus(null);
     this.renderList();
+    this.renderUnsaved();
+    const next = this.list.querySelector<HTMLButtonElement>("[data-side-note-id]");
+    (next ?? this.newButton).focus();
   }
 
   private replaceCached(note: SideNote): void {
@@ -435,11 +468,31 @@ export class SideNotesController {
       preview.textContent = text === "" ? t("notes.untitled") : text;
 
       button.append(page, preview);
+      this.applyUnsaved(button, note);
       row.append(button);
       this.list.append(row);
     }
     this.empty.hidden = this.notes.length > 0;
     this.markSelected();
+  }
+
+  private applyUnsaved(button: HTMLElement, note: SideNote): void {
+    const unsaved = this.unsaved.has(note.id);
+    button.toggleAttribute("data-side-note-unsaved", unsaved);
+    const badge = button.querySelector<HTMLElement>(".side-note-row-unsaved");
+    if (!unsaved) {
+      badge?.remove();
+      return;
+    }
+    if (badge === null) {
+      const created = document.createElement("span");
+      created.className = "side-note-row-unsaved";
+      created.dataset.sideNoteUnsaved = "";
+      button.append(created);
+      created.textContent = t("notes.unsavedBadge");
+      return;
+    }
+    badge.textContent = t("notes.unsavedBadge");
   }
 
   private updateRow(note: SideNote): void {
@@ -458,6 +511,43 @@ export class SideNotesController {
     if (page !== null) {
       page.textContent = t("notes.page", { page: note.page });
     }
+    this.applyUnsaved(button, note);
+  }
+
+  private renderUnsaved(): void {
+    const count = this.unsaved.size;
+    this.warning.hidden = count === 0;
+    if (count === 0) {
+      this.warningText.textContent = "";
+      return;
+    }
+    this.warningText.textContent = count === 1
+      ? t("notes.unsavedOne")
+      : t("notes.unsavedMany", { count });
+  }
+
+  private retryUnsaved(): void {
+    const pending = this.notes.filter((note) => this.unsaved.has(note.id));
+    let failed = false;
+    for (const note of pending) {
+      try {
+        this.store.upsert(note);
+        this.unsaved.delete(note.id);
+        this.updateRow(note);
+      } catch {
+        failed = true;
+      }
+    }
+    this.renderUnsaved();
+    if (failed) {
+      this.setStatus("saveFailed");
+      if (this.editing !== null && this.unsaved.has(this.editing.id)) {
+        this.setError("saveFailed");
+      }
+      return;
+    }
+    this.clearError();
+    this.setStatus("saved");
   }
 
   private markSelected(): void {
@@ -477,12 +567,17 @@ export class SideNotesController {
     this.renderStatus();
   }
 
-  private renderStatus(): void {
+  private renderStatus(force = false): void {
     if (this.statusKind === null) {
       this.status.hidden = true;
       return;
     }
-    this.status.textContent = t(statusKey(this.statusKind));
+    const text = t(statusKey(this.statusKind));
+    if (!force && !this.status.hidden && this.status.textContent === text) {
+      // Do not re-announce the same Saved state on every keystroke.
+      return;
+    }
+    this.status.textContent = text;
     this.status.hidden = false;
   }
 
@@ -501,6 +596,7 @@ export class SideNotesController {
       this.error.hidden = true;
       return;
     }
+    this.error.setAttribute("role", this.errorKind === "formatFailed" ? "alert" : "group");
     this.errorText.textContent = t(statusKey(this.errorKind));
     this.retry.hidden = this.errorKind !== "saveFailed";
     this.error.hidden = false;
@@ -510,7 +606,8 @@ export class SideNotesController {
     const target = (event.target as Element).closest<HTMLElement>(
       "[data-side-note-new], [data-side-note-id], [data-side-note-page-link], "
         + "[data-side-note-format], [data-side-note-checklist], [data-side-note-delete], "
-        + "[data-side-note-confirm-delete], [data-side-note-cancel-delete], [data-side-note-retry]",
+        + "[data-side-note-confirm-delete], [data-side-note-cancel-delete], [data-side-note-retry], "
+        + "[data-side-notes-retry]",
     );
     if (target === null) {
       return;
@@ -539,7 +636,7 @@ export class SideNotesController {
     }
     if (target.dataset.sideNoteDelete !== undefined) {
       this.confirm.hidden = false;
-      this.confirmDelete.focus();
+      this.cancelDelete.focus();
       return;
     }
     if (target.dataset.sideNoteConfirmDelete !== undefined) {
@@ -549,6 +646,10 @@ export class SideNotesController {
     if (target.dataset.sideNoteCancelDelete !== undefined) {
       this.confirm.hidden = true;
       this.deleteButton.focus();
+      return;
+    }
+    if (target.dataset.sideNotesRetry !== undefined) {
+      this.retryUnsaved();
       return;
     }
     if (target.dataset.sideNoteRetry !== undefined) {
@@ -573,6 +674,80 @@ export class SideNotesController {
     }
   };
 
+  private readonly handleFocusOut = (event: FocusEvent): void => {
+    if (event.target === this.editorBody || this.editorBody.contains(event.target as Node)) {
+      this.captureSelection();
+    }
+  };
+
+  private readonly handleSelectionChange = (): void => {
+    this.captureSelection();
+  };
+
+  private captureSelection(): void {
+    const editing = this.editing;
+    if (editing === null) {
+      return;
+    }
+    const selection = window.getSelection();
+    if (selection === null || selection.rangeCount === 0) {
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    if (this.rangeInEditor(range)) {
+      this.selectionRange = { noteId: editing.id, range: range.cloneRange() };
+    }
+  }
+
+  private rangeInEditor(range: Range): boolean {
+    return this.editorBody.contains(range.startContainer)
+      && this.editorBody.contains(range.endContainer);
+  }
+
+  private restoreSelection(collapseToStart = false): boolean {
+    const editing = this.editing;
+    const selection = window.getSelection();
+    if (editing === null || selection === null) {
+      return false;
+    }
+    let currentRange: Range | null = null;
+    if (selection.rangeCount > 0) {
+      const current = selection.getRangeAt(0);
+      if (this.rangeInEditor(current)) {
+        currentRange = current.cloneRange();
+      }
+    }
+    const saved = this.selectionRange;
+    const savedRange = saved !== null
+      && saved.noteId === editing.id
+      && this.rangeInEditor(saved.range)
+      ? saved.range.cloneRange()
+      : null;
+    let range: Range | null = null;
+    if (currentRange !== null && savedRange !== null) {
+      // A toolbar focus can collapse the window selection; prefer the
+      // non-collapsed range captured on focusout in that case.
+      range = currentRange.collapsed && !savedRange.collapsed
+        ? savedRange
+        : currentRange;
+    } else {
+      range = currentRange ?? savedRange;
+    }
+    if (range === null) {
+      range = document.createRange();
+      range.selectNodeContents(this.editorBody);
+      range.collapse(false);
+    }
+    if (collapseToStart) {
+      range.collapse(true);
+    }
+    this.editorBody.focus();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    this.selectionRange = { noteId: editing.id, range: range.cloneRange() };
+    return true;
+  }
+
   private readonly handlePaste = (event: ClipboardEvent): void => {
     const target = event.target;
     if (target !== this.editorBody && !this.editorBody.contains(target as Node)) {
@@ -593,25 +768,31 @@ export class SideNotesController {
   };
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === "Escape" && !this.confirm.hidden) {
+      this.confirm.hidden = true;
+      this.deleteButton.focus();
+      event.preventDefault();
+      return;
+    }
     const target = event.target;
     if (target !== this.editorBody && !this.editorBody.contains(target as Node)) {
       return;
     }
     if (event.key === "Escape") {
-      if (!this.confirm.hidden) {
-        this.confirm.hidden = true;
-        this.deleteButton.focus();
-        event.preventDefault();
-        return;
-      }
       if (this.errorKind === "saveFailed") {
         this.retry.focus();
         event.preventDefault();
         return;
       }
+      const noteId = this.editing?.id;
       this.editor.hidden = true;
       this.editing = null;
+      this.selectionRange = null;
       this.markSelected();
+      const row = Array.from(
+        this.list.querySelectorAll<HTMLButtonElement>("[data-side-note-id]"),
+      ).find((item) => item.dataset.sideNoteId === noteId);
+      (row ?? this.newButton).focus();
       event.preventDefault();
       return;
     }
@@ -634,37 +815,53 @@ export class SideNotesController {
   };
 
   private runFormat(format: Format): void {
-    if (typeof document.execCommand !== "function") {
+    if (typeof document.execCommand !== "function" || !this.restoreSelection()) {
+      this.formatFailed();
       return;
     }
+    if (format !== "bullets") {
+      document.execCommand("styleWithCSS", false, "false");
+    }
     const command = format === "bullets" ? "insertUnorderedList" : format;
-    document.execCommand(command, false);
+    if (!document.execCommand(command, false)) {
+      this.formatFailed();
+      return;
+    }
+    this.clearError();
     this.saveDraft();
   }
 
   private insertChecklist(): void {
-    this.insertHtml('<ul><li><input type="checkbox"> </li></ul>');
+    const html = '<ul><li><input type="checkbox"> </li></ul>';
+    // Collapse at the selection start so existing selected text is not deleted.
+    if (!this.restoreSelection(true)) {
+      this.formatFailed();
+      return;
+    }
+    if (typeof document.execCommand === "function") {
+      if (!document.execCommand("insertHTML", false, html)) {
+        this.formatFailed();
+        return;
+      }
+    } else {
+      const selection = window.getSelection();
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+      if (range === null) {
+        this.editorBody.append(document.createTextNode(plainText(html)));
+      } else {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        range.insertNode(template.content.cloneNode(true) as DocumentFragment);
+      }
+    }
     restoreCheckboxes(this.editorBody);
+    this.clearError();
     this.saveDraft();
   }
 
-  private insertHtml(html: string): void {
-    if (typeof document.execCommand === "function") {
-      document.execCommand("insertHTML", false, html);
-      return;
-    }
-    const selection = window.getSelection();
-    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-    if (range === null) {
-      this.editorBody.append(document.createTextNode(plainText(html)));
-      return;
-    }
-    const template = document.createElement("template");
-    template.innerHTML = html;
-    const fragment = template.content.cloneNode(true) as DocumentFragment;
-    range.deleteContents();
-    range.insertNode(fragment);
-    range.collapse(false);
+  private formatFailed(): void {
+    this.setError("formatFailed");
+    this.setStatus(null);
   }
 
   private insertText(text: string): void {
@@ -701,7 +898,7 @@ function formatButton(format: Format): HTMLButtonElement {
   return button;
 }
 
-function statusKey(kind: StatusKind): StringKey {
+function statusKey(kind: StatusKind | ErrorKind): StringKey {
   switch (kind) {
     case "saved":
       return "notes.saved";
@@ -711,5 +908,7 @@ function statusKey(kind: StatusKind): StringKey {
       return "notes.readFailed";
     case "deleteFailed":
       return "notes.deleteFailed";
+    case "formatFailed":
+      return "notes.formatFailed";
   }
 }

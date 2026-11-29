@@ -43,6 +43,59 @@ function type(root: HTMLElement, html: string): void {
   body(root).dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+function stubExecCommand(
+  impl: (command: string, showUi: boolean, value: string) => boolean,
+): () => void {
+  const descriptor = Object.getOwnPropertyDescriptor(document, "execCommand");
+  Object.defineProperty(document, "execCommand", {
+    configurable: true,
+    writable: true,
+    value: impl,
+  });
+  return () => {
+    if (descriptor === undefined) {
+      Reflect.deleteProperty(document, "execCommand");
+    } else {
+      Object.defineProperty(document, "execCommand", descriptor);
+    }
+  };
+}
+
+function failingStore(): {
+  store: DocumentStore<SideNote>;
+  backing: SideNote[];
+  setFail: (fail: boolean) => void;
+} {
+  const backing: SideNote[] = [];
+  let fail = true;
+  return {
+    backing,
+    setFail(next) {
+      fail = next;
+    },
+    store: {
+      read: () => [...backing],
+      upsert(item) {
+        if (fail) {
+          throw new Error("quota");
+        }
+        const index = backing.findIndex(({ id }) => id === item.id);
+        if (index < 0) {
+          backing.push(item);
+        } else {
+          backing[index] = item;
+        }
+      },
+      remove(id) {
+        const index = backing.findIndex((item) => item.id === id);
+        if (index >= 0) {
+          backing.splice(index, 1);
+        }
+      },
+    },
+  };
+}
+
 describe("SideNotesController", () => {
   it("creates a note from the current page and reopens it with its page intact", () => {
     const store = makeStore();
@@ -187,6 +240,134 @@ describe("SideNotesController", () => {
     controller.destroy();
   });
 
+  it("restores the editor selection and refuses to save when formatting fails", () => {
+    const store = makeStore();
+    const upsert = vi.spyOn(store, "upsert");
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    type(root, "Draft");
+    const editor = body(root);
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(editor.firstChild!);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    editor.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    const bold = root.querySelector<HTMLButtonElement>('[data-side-note-format="bold"]')!;
+    bold.focus();
+    selection.removeAllRanges();
+
+    const writes = upsert.mock.calls.length;
+    const commands: string[] = [];
+    const restore = stubExecCommand((command) => {
+      commands.push(command);
+      return command === "styleWithCSS";
+    });
+    bold.click();
+    restore();
+
+    expect(commands).toEqual(["styleWithCSS", "bold"]);
+    expect(upsert.mock.calls.length).toBe(writes);
+    expect(store.read()[0]!.body).toBe("Draft");
+    expect(document.activeElement).toBe(editor);
+    const error = root.querySelector<HTMLElement>("[data-side-note-error]")!;
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toContain("formatting could not be applied");
+    expect(error.getAttribute("role")).toBe("alert");
+    expect(root.querySelector<HTMLElement>("[data-side-note-status]")!.hidden).toBe(true);
+    controller.destroy();
+  });
+
+  it("inserts a checklist at the caret without deleting selected text", () => {
+    const store = makeStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    type(root, "alpha beta");
+    const editor = body(root);
+    const textNode = editor.firstChild as Text;
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.setStart(textNode, 6);
+    range.setEnd(textNode, 10);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+
+    const restore = stubExecCommand((command, _showUi, value) => {
+      if (command === "insertHTML") {
+        const current = window.getSelection()!.getRangeAt(0);
+        expect(current.collapsed).toBe(true);
+        expect(current.startOffset).toBe(6);
+        const template = document.createElement("template");
+        template.innerHTML = String(value);
+        current.insertNode(template.content.cloneNode(true));
+      }
+      return true;
+    });
+    root.querySelector<HTMLButtonElement>("[data-side-note-checklist]")!.click();
+    restore();
+
+    const saved = store.read()[0]!.body;
+    expect(saved).toContain("<input");
+    expect(saved).toContain("beta");
+    expect(editor.textContent).toContain("beta");
+    controller.destroy();
+  });
+
+  it("keeps a failed note marked and warns while another note is edited", () => {
+    const { store, backing, setFail } = failingStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    type(root, "A draft");
+    const warning = root.querySelector<HTMLElement>("[data-side-notes-warning]")!;
+    const rows = () => Array.from(root.querySelectorAll<HTMLElement>("[data-side-note-id]"));
+    expect(warning.hidden).toBe(false);
+    expect(warning.textContent).toContain("1 note is not saved");
+    expect(rows()[0]!.hasAttribute("data-side-note-unsaved")).toBe(true);
+    expect(rows()[0]!.querySelector("[data-side-note-unsaved]")!.textContent)
+      .toContain("Not saved");
+
+    setFail(false);
+    newNote(root);
+    expect(warning.hidden).toBe(false);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[1]!.hasAttribute("data-side-note-unsaved")).toBe(false);
+
+    rows()[0]!.click();
+    expect(body(root).textContent).toBe("A draft");
+    expect(root.querySelector<HTMLElement>("[data-side-note-error]")!.getAttribute("role"))
+      .toBe("group");
+
+    root.querySelector<HTMLButtonElement>("[data-side-notes-retry]")!.click();
+    expect(warning.hidden).toBe(true);
+    expect(rows()[0]!.hasAttribute("data-side-note-unsaved")).toBe(false);
+    expect(root.querySelector<HTMLElement>("[data-side-note-error]")!.hidden).toBe(true);
+    expect(backing.some(({ body: saved }) => saved.includes("A draft"))).toBe(true);
+    controller.destroy();
+  });
+
+  it("does not repeat the Saved live status on each keystroke", () => {
+    const store = makeStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    const status = root.querySelector<HTMLElement>("[data-side-note-status]")!;
+    expect(status.textContent).toBe("Saved");
+    const observer = new MutationObserver(() => {});
+    observer.observe(status, { childList: true, characterData: true, subtree: true });
+
+    type(root, "first");
+    type(root, "second");
+
+    expect(observer.takeRecords()).toHaveLength(0);
+    expect(status.textContent).toBe("Saved");
+    observer.disconnect();
+    controller.destroy();
+  });
+
   it("does not cancel drags outside the note editor", () => {
     const { root, controller } = mount(makeStore());
 
@@ -207,16 +388,56 @@ describe("SideNotesController", () => {
 
     newNote(root);
     const confirm = root.querySelector<HTMLElement>("[data-side-note-confirm]")!;
-    root.querySelector<HTMLButtonElement>("[data-side-note-delete]")!.click();
+    const remove = root.querySelector<HTMLButtonElement>("[data-side-note-delete]")!;
+    const cancel = root.querySelector<HTMLButtonElement>("[data-side-note-cancel-delete]")!;
+    remove.click();
     expect(confirm.hidden).toBe(false);
-    root.querySelector<HTMLButtonElement>("[data-side-note-cancel-delete]")!.click();
+    expect(confirm.getAttribute("role")).toBe("region");
+    expect(document.activeElement).toBe(cancel);
+    cancel.click();
     expect(confirm.hidden).toBe(true);
+    expect(document.activeElement).toBe(remove);
     expect(store.read()).toHaveLength(1);
 
-    root.querySelector<HTMLButtonElement>("[data-side-note-delete]")!.click();
+    remove.click();
     root.querySelector<HTMLButtonElement>("[data-side-note-confirm-delete]")!.click();
     expect(store.read()).toHaveLength(0);
     expect(root.querySelector<HTMLElement>("[data-side-note-editor]")!.hidden).toBe(true);
+    expect(document.activeElement)
+      .toBe(root.querySelector<HTMLElement>("[data-side-note-new]"));
+    controller.destroy();
+  });
+
+  it("cancels the delete confirmation from its buttons with Escape", () => {
+    const store = makeStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    const confirm = root.querySelector<HTMLElement>("[data-side-note-confirm]")!;
+    const remove = root.querySelector<HTMLButtonElement>("[data-side-note-delete]")!;
+    const confirmDelete = root.querySelector<HTMLButtonElement>("[data-side-note-confirm-delete]")!;
+    remove.click();
+    confirmDelete.focus();
+    confirmDelete.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    expect(confirm.hidden).toBe(true);
+    expect(document.activeElement).toBe(remove);
+    expect(store.read()).toHaveLength(1);
+    controller.destroy();
+  });
+
+  it("Escape from the editor hides it and focuses the note row", () => {
+    const store = makeStore();
+    const { root, controller } = mount(store);
+
+    newNote(root);
+    type(root, "Kept draft");
+    const row = root.querySelector<HTMLButtonElement>("[data-side-note-id]")!;
+    body(root).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    expect(root.querySelector<HTMLElement>("[data-side-note-editor]")!.hidden).toBe(true);
+    expect(document.activeElement).toBe(row);
+    expect(store.read()[0]!.body).toContain("Kept draft");
     controller.destroy();
   });
 

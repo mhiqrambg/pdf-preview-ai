@@ -54,6 +54,19 @@ const strings = {
     en: "The note could not be deleted.",
     id: "Catatan tidak dapat dihapus.",
   },
+  "notes.formatFailed": {
+    en: "That formatting could not be applied. Put the cursor in the note and try again.",
+    id: "Format itu tidak dapat diterapkan. Letakkan kursor di catatan lalu coba lagi.",
+  },
+  "notes.unsavedBadge": { en: "Not saved", id: "Belum tersimpan" },
+  "notes.unsavedOne": {
+    en: "1 note is not saved. Its draft is kept.",
+    id: "1 catatan belum tersimpan. Drafnya tetap disimpan.",
+  },
+  "notes.unsavedMany": {
+    en: "{count} notes are not saved. Their drafts are kept.",
+    id: "{count} catatan belum tersimpan. Drafnya tetap disimpan.",
+  },
   "sidebar.subtitle": { en: "Ask about this PDF", id: "Tanya tentang PDF ini" },
   "sidebar.closeAria": { en: "Close sidebar", id: "Tutup sidebar" },
   "chat.newChat": { en: "New chat", id: "Chat baru" },

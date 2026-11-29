@@ -35,6 +35,35 @@
   font-size: 12px;
 }
 
+.side-notes-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.side-notes-warning[hidden] {
+  display: none;
+}
+
+.side-notes-warning-text {
+  margin: 0;
+}
+
+.side-notes-warning button {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--danger);
+  background: var(--surface-raised);
+  color: var(--danger);
+  font-size: 12px;
+}
+
 .side-notes-list {
   flex: 1;
   min-height: 0;
@@ -72,6 +101,11 @@
 
 .side-note-row-page {
   color: var(--muted);
+  font-size: 11px;
+}
+
+.side-note-row-unsaved {
+  color: var(--danger);
   font-size: 11px;
 }
 
