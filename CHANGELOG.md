@@ -5,6 +5,22 @@ All notable changes to PDF Preview are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.3] - 2026-11-29
+
+### Added
+
+- PDF annotations saved per document: select text to highlight, underline, or strike it out, pin a sticky note to a page, draw freehand, and remove what you drew.
+- Highlight colors: yellow, green, blue, pink, or orange. The last color stays selected and the Extracts tab shows each extract's color.
+- **Extracts** tab listing everything you marked, oldest page first, with an editable title, the marked text, a page jump, and copy.
+- **Notes** tab: private notes per document, each linked to the page it was written on, with bold, italic, bullets and checklists, saved as you type.
+- A floating annotation toolbar over the page: sticky note, draw and remove as icon-only buttons with tooltips, in light and dark.
+- Page thumbnails beside the page: one per page, drawn only as they scroll into view, marking the page in view and jumping to the page you click. The panel resizes between 200 and 320 points and remembers its width.
+
+### Changed
+
+- The reader is now a three-column workspace: page thumbnails, the page, and the assistant. Both side panels collapse from the reader's own buttons, and below 780 points they slide over the page instead of squeezing it.
+- The annotation toolbar and reader bar share one 48-point header line.
+
 ## [0.0.2] - 2026-11-28
 
 ### Fixed

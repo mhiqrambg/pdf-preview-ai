@@ -10,7 +10,7 @@
       "invisible": { "id": "988", "commonName": "invisible" },
       "trash": { "id": "1942", "commonName": "trash" },
       "note": { "id": "12581", "commonName": "note" },
-      "pencil": { "id": "11737", "commonName": "pencil" },
+      "edit": { "id": "49", "commonName": "edit" },
       "save": { "id": "18765", "commonName": "save" },
       "close": { "id": "46", "commonName": "delete-sign" }
     }

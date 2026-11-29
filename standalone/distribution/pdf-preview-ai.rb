@@ -1,7 +1,7 @@
 # Publication template only. Replace the placeholder with the published zip's
 # verified SHA-256, after resolving the Icons8 redistribution permission.
 cask "pdf-preview-ai" do
-  version "0.0.2"
+  version "0.0.3"
   digest = "REPLACE_WITH_VERIFIED_RELEASE_SHA256"
   raise "Supply the actual release checksum before installing this template" unless digest.match?(/\A[0-9a-f]{64}\z/) && digest != "0" * 64
 

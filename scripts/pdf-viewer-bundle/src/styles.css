@@ -468,17 +468,27 @@ button.primary:hover { background: var(--accent-hover); }
   transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
 }
 
-#annotation-tools button::before {
-  content: "";
+#annotation-tools .annotation-tool-icon {
+  display: grid;
+  place-items: center;
   width: 17px;
   height: 17px;
+  color: inherit;
+}
+
+#annotation-tools .annotation-tool-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+#annotation-tools [data-annotation-mode="ink"] .annotation-tool-icon,
+#annotation-tools [data-annotation-mode="erase"] .annotation-tool-icon {
   background: currentColor;
   -webkit-mask: var(--tool-icon) center / 17px 17px no-repeat;
   mask: var(--tool-icon) center / 17px 17px no-repeat;
 }
 
-#annotation-tools [data-annotation-mode="note"] { --tool-icon: url("./assets/note.png"); }
-#annotation-tools [data-annotation-mode="ink"] { --tool-icon: url("./assets/pencil.png"); }
+#annotation-tools [data-annotation-mode="ink"] { --tool-icon: url("./assets/edit.png"); }
 #annotation-tools [data-annotation-mode="erase"] {
   --tool-icon: url("./assets/trash.png");
   color: var(--toolbar-danger);
